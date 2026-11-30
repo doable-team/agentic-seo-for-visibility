@@ -127,6 +127,13 @@ Terms of service & privacy policy: linked from the Visibility dashboard footer.
   match its level (for example an <h2> in a block set to level 3, or an <h3>
   in a block with no level, which means level 2) is now reported, because the
   block editor marks it as broken. Headings written correctly pass as before.
+* **First page after an update, with a cache or optimiser plugin.** On
+  Apache, the first page a visitor opened after an update could arrive cut
+  off (when another plugin adds to the page, for example scripts moved to the
+  end) or take about 3 seconds (LiteSpeed Cache), while the plugin told
+  Visibility about the new version. The page is now always sent complete and
+  at once; when another plugin rewrites the page, telling Visibility happens
+  in the background (WordPress's scheduled tasks, or Visibility's next call).
 
 = 2.1.2 =
 * **Changes sent at the same moment.** When Visibility sends two changes to

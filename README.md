@@ -124,6 +124,17 @@ All endpoints send `Cache-Control: private, no-store` so page-cache plugins (Lit
 
 ### 2.1.3 (committed, not released yet)
 
+- First page after an update on Apache mod_php with another plugin's output buffer (#569, #738):
+  `Visibility_Client::after_response` only buffers the page and sends `Content-Length` + `Connection: close`
+  when no plugin-made output buffer is open outside ours (PHP's own `output_buffering` is fine). With one
+  (LiteSpeed Cache, WP Super Cache, Autoptimize…) the length we measured was wrong after their rewrite: the
+  page waited ~3 s for missing bytes (shrink) or was cut off (grow). `finish_response` also flushes buffers
+  opened inside ours before measuring. The version check-in uses `Visibility_Client::finishes_early()`: if the
+  page can't be closed early it is a one-off WP-Cron event (`visibility_report_version`), and Visibility's next
+  authenticated REST call (`visibility_report_version_on_call`, its own once-a-minute limit) reports it too.
+  A short option lock keeps it to one check-in at a time; marked as reported only after it worked (#564).
+  REST answers keep the early close (#583). Cases in `tests/t-version-report-buffers.sh` (+ `standins/outer-buffer-standin.php`).
+
 - `core_mismatch` checks `core/heading`: the block's `<hN>` must match its `level` (2 when the attribute is missing),
   otherwise `blockSummary.problems` gets a `block_attrs` entry (#567 re-QA). Cases in `tests/t-blocks-checks.sh`.
 - When released: the Visibility app's `PLUGIN_LATEST` is bumped to 2.1.3 after it is live on wordpress.org (see

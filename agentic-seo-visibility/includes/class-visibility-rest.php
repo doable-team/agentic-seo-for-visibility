@@ -247,6 +247,8 @@ class Visibility_REST {
     if ($limit !== true) return $limit;
     // Quiet sites (#280): a call from Visibility starts a late backup tick.
     Visibility_Requests::catch_up_if_late();
+    // #738: a new version the visitor path left to WP-Cron is reported here too.
+    if (function_exists('visibility_report_version_on_call')) visibility_report_version_on_call();
     return true;
   }
 

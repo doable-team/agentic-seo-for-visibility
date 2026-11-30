@@ -210,10 +210,20 @@ class Visibility_Client {
    * buffered from here on and sent with Content-Length and Connection: close
    * before the work starts, so the browser or Visibility is not kept waiting.
    * Call before any output (init, REST permission checks).
+   *
+   * That Content-Length is only right when no other plugin's output buffer
+   * sits outside ours (#738): a cache or optimiser plugin that opened one
+   * earlier rewrites the page after we measured it, so the length was wrong
+   * (LiteSpeed Cache: the browser waited for bytes that never came; a buffer
+   * that adds to the page: the page was cut off). On a page with such a
+   * buffer nothing is buffered here and the work runs at the very end of the
+   * request, after the whole page was sent; callers that must not keep a
+   * visitor waiting check finishes_early() first. A REST answer (JSON, which
+   * page caches and optimisers leave alone) keeps the early close (#583).
    */
   public static function after_response(callable $cb) {
     if (!self::$after) {
-      if (!function_exists('fastcgi_finish_request') && !function_exists('litespeed_finish_request') && !headers_sent() && !(defined('WP_CLI') && WP_CLI) && !ini_get('zlib.output_compression')) {
+      if (!function_exists('fastcgi_finish_request') && !function_exists('litespeed_finish_request') && !headers_sent() && !(defined('WP_CLI') && WP_CLI) && !ini_get('zlib.output_compression') && (self::is_rest() || !self::outer_buffers())) {
         ob_start();
         self::$buffer_level = ob_get_level();
       }
@@ -224,20 +234,58 @@ class Visibility_Client {
     self::$after[] = $cb;
   }
 
+  /**
+   * Whether work queued with after_response() now runs after the response is
+   * complete and closed, so nobody waits for it (#569, #738). False on Apache
+   * mod_php when another plugin's output buffer is already open (or the page
+   * can't be buffered): the work would hold the request open until it ends.
+   */
+  public static function finishes_early() {
+    if (defined('WP_CLI') && WP_CLI) return true; // a command, not a visitor
+    if (function_exists('fastcgi_finish_request') || function_exists('litespeed_finish_request')) return true;
+    if (self::$buffer_level) return true; // already buffering for an earlier job
+    return !headers_sent() && !ini_get('zlib.output_compression') && (self::is_rest() || !self::outer_buffers());
+  }
+
+  /** A REST request (known from parse_request on; at init this is false). */
+  private static function is_rest() {
+    return defined('REST_REQUEST') && REST_REQUEST;
+  }
+
+  /**
+   * True when an output buffer other than PHP's own (output_buffering in
+   * php.ini, which never changes the page) is open: one a plugin started
+   * and may rewrite on flush (#738).
+   */
+  private static function outer_buffers() {
+    $open = ob_get_status(true);
+    if (!$open) return false;
+    if (count($open) === 1 && ini_get('output_buffering') && !ini_get('output_handler')
+      && isset($open[0]['name']) && $open[0]['name'] === 'default output handler') return false;
+    return true;
+  }
+
   public static function finish_response() {
     if (defined('WP_CLI') && WP_CLI) return;
     if (function_exists('fastcgi_finish_request')) { fastcgi_finish_request(); return; }
     if (function_exists('litespeed_finish_request')) { litespeed_finish_request(); return; }
     if (!self::$buffer_level || ob_get_level() < self::$buffer_level) return;
-    $body = '';
-    while (ob_get_level() >= self::$buffer_level) $body = (string) ob_get_clean() . $body;
+    // Buffers opened inside ours (by the theme or a plugin after init) are
+    // flushed into ours first, so their changes to the page are kept and
+    // counted (#738; before, their raw content was taken and their rewrite lost).
+    while (ob_get_level() > self::$buffer_level) {
+      if (!@ob_end_flush()) { self::$buffer_level = 0; return; } // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a buffer that can't be removed: send the page the normal way.
+    }
+    $body = (string) ob_get_clean();
     self::$buffer_level = 0;
     if (!headers_sent()) {
       header('Connection: close');
       header('Content-Length: ' . strlen($body));
     }
     echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the page WordPress already built, sent unchanged.
-    while (ob_get_level() > 0) ob_end_flush();
+    while (ob_get_level() > 0) {
+      if (!@ob_end_flush()) break; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+    }
     flush();
   }
 

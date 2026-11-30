@@ -122,6 +122,7 @@ register_deactivation_hook(__FILE__, function ($network_wide = false) {
   foreach ($sites as $id) {
     if (is_multisite()) switch_to_blog((int) $id);
     wp_clear_scheduled_hook('visibility_daily_heartbeat');
+    wp_clear_scheduled_hook('visibility_report_version');
     wp_clear_scheduled_hook(Visibility_Requests::CRON_HOOK);
     if (is_multisite()) restore_current_blog();
   }
@@ -134,10 +135,53 @@ add_action('visibility_daily_heartbeat', function () {
 // of the new version at the next daily heartbeat and kept saying "update the
 // plugin". The first request on a new version tells it at once (#473).
 //
-// The check-in runs after the page is sent, with a short timeout, so a slow
-// Visibility never holds up a visitor (#569). The new version is only marked
-// as reported once the check-in worked; a failed one is retried on a later
-// request, at most once a minute (#564).
+// The check-in never holds up a visitor (#569): it runs after the page is
+// sent, with a short timeout. Where the page can't be closed early (Apache
+// mod_php with a cache or optimiser plugin's output buffer around ours, #738)
+// it is handed to a one-off WP-Cron event instead, which WordPress runs in its
+// own background request, and Visibility's next authenticated call to the site
+// does it too (after its answer is sent), for hosts where WP-Cron's background
+// request is blocked. The new version is only marked as reported once the
+// check-in worked; a failed one is retried on a later request, at most once a
+// minute (#564).
+function visibility_report_version() {
+  if (get_option('visibility_installed_version', '') === VISIBILITY_PLUGIN_VERSION) return;
+  // One check-in at a time (a page, WP-Cron and Visibility's call can overlap):
+  // add_option only succeeds for one process. A crashed run's lock expires.
+  $lock = 'visibility_version_report_lock';
+  $held = (int) get_option($lock, 0);
+  if ($held && time() - $held < 30) return;
+  if ($held) delete_option($lock);
+  if (!add_option($lock, time(), '', 'no')) return;
+  try {
+    wp_cache_delete('visibility_installed_version', 'options');
+    if (get_option('visibility_installed_version', '') === VISIBILITY_PLUGIN_VERSION) return;
+    if (Visibility_Client::heartbeat() === true) {
+      update_option('visibility_installed_version', VISIBILITY_PLUGIN_VERSION, false);
+      delete_transient('visibility_version_report_try');
+    }
+  } finally {
+    delete_option($lock);
+  }
+}
+add_action('visibility_report_version', function () {
+  Visibility_Client::$quick = true; // the same short timeout as after a page (#569)
+  try { visibility_report_version(); } finally { Visibility_Client::$quick = false; }
+});
+/**
+ * Visibility's own authenticated call (REST): report a new version not
+ * reported yet, after the answer (a REST answer keeps the early close, #583).
+ * Its own once-a-minute limit, so a visitor's try a moment earlier (which may
+ * only have scheduled the WP-Cron event) doesn't hold it back.
+ */
+function visibility_report_version_on_call() {
+  static $done = false;
+  if ($done || get_option('visibility_installed_version', '') === VISIBILITY_PLUGIN_VERSION || !Visibility_Client::is_paired()) return;
+  $done = true;
+  if (get_transient('visibility_version_report_call')) return;
+  set_transient('visibility_version_report_call', 1, MINUTE_IN_SECONDS);
+  Visibility_Client::after_response('visibility_report_version');
+}
 add_action('init', function () {
   if (get_option('visibility_installed_version', '') === VISIBILITY_PLUGIN_VERSION) return;
   if (!Visibility_Client::is_paired()) {
@@ -146,10 +190,9 @@ add_action('init', function () {
   }
   if (get_transient('visibility_version_report_try')) return;
   set_transient('visibility_version_report_try', 1, MINUTE_IN_SECONDS);
-  Visibility_Client::after_response(function () {
-    if (Visibility_Client::heartbeat() === true) {
-      update_option('visibility_installed_version', VISIBILITY_PLUGIN_VERSION, false);
-      delete_transient('visibility_version_report_try');
-    }
-  });
+  if (Visibility_Client::finishes_early()) {
+    Visibility_Client::after_response('visibility_report_version');
+  } elseif (!wp_next_scheduled('visibility_report_version')) {
+    wp_schedule_single_event(time(), 'visibility_report_version');
+  }
 });

@@ -21,7 +21,7 @@ function visibility_uninstall_site() {
   $delete_postmeta = (defined('VISIBILITY_UNINSTALL_DELETE_POST_META') && VISIBILITY_UNINSTALL_DELETE_POST_META)
     || get_option('visibility_uninstall_delete_postmeta') === '1';
 
-  foreach (['visibility_daily_heartbeat', 'visibility_pull_approved_requests'] as $hook) {
+  foreach (['visibility_daily_heartbeat', 'visibility_pull_approved_requests', 'visibility_report_version'] as $hook) {
     wp_clear_scheduled_hook($hook);
   }
 
