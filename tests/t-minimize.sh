@@ -1,0 +1,87 @@
+#!/bin/bash
+# #590: a routine read sends only what SEO work needs. With synthetic personal
+# data in unrelated post meta, a custom field, the featured image's description
+# and a meta key the profile samples:
+#  - GET /posts/{id} (default) has no `meta` list at all, and the featured image
+#    has no description or source address;
+#  - include=meta names every setting, but a value only for a key the owner lets
+#    agents change; personal ones say so;
+#  - a registered field that holds personal data is withheld, page content kept;
+#  - GET /profile drops personal samples;
+#  - the media library's own read (GET /media?id=) still has every field;
+#  - an allowed targeted edit (meta.update) still reads its value, applies, and
+#    rolls back.
+# SITE=N for a single site; SITE=6 SUB=/shop/ for a network sub-site.
+cd "$(dirname "$0")"; . ./lib.sh
+S=${SITE:-1}; SUB=${SUB:-/}; BASE="http://localhost:$((PORT_BASE+S))"; URL="$BASE${SUB%/}/"
+W() { $WP $S --url="$URL" "$@"; }
+TOK=$(W option get visibility_site_token | tr -d '\r')
+[ -n "$TOK" ] || { echo "site $S$SUB is not paired (visibility_site_token)"; exit 1; }
+call() { # call <METHOD> <path> [json]
+  if [ -n "$3" ]; then curl -s -X "$1" -H "Authorization: Bearer $TOK" -H 'Content-Type: application/json' --data "$3" "${URL}wp-json/visibility/v1$2"
+  else curl -s -X "$1" -H "Authorization: Bearer $TOK" "${URL}wp-json/visibility/v1$2"; fi
+}
+EMAIL="jane.doe+t590@example.org"; PHONE="+44 20 7946 0958"; IP="203.0.113.42"
+CTRL0=$(W option get visibility_controls --format=json 2>/dev/null)
+cleanup() {
+  [ -n "$P" ] && W post delete "$P" --force >/dev/null 2>&1
+  [ -n "$M" ] && W post delete "$M" --force >/dev/null 2>&1
+  if [ -n "$CTRL0" ] && [ "$CTRL0" != "false" ]; then W option update visibility_controls "$CTRL0" --format=json >/dev/null; else W option delete visibility_controls >/dev/null 2>&1; fi
+  W transient delete visibility_site_profile >/dev/null 2>&1
+}
+trap cleanup EXIT
+
+# A published post with an allowed setting, unrelated personal settings, a featured image.
+P=$(W post create --post_status=publish --post_title="T590 pricing" --post_content="<!-- wp:paragraph --><p>Our prices.</p><!-- /wp:paragraph -->" --porcelain | tr -d '\r' | tail -1)
+W post meta update "$P" hero_subtitle "Old subtitle" >/dev/null
+W post meta update "$P" contact_email "$EMAIL" >/dev/null
+W post meta update "$P" lead_notes "Call back on $PHONE" >/dev/null
+W post meta update "$P" last_editor_ip "$IP" >/dev/null
+W post meta update "$P" reading_time "4 min" >/dev/null
+M=$(W post create --post_type=attachment --post_status=inherit --post_mime_type=image/png --post_title="T590 chart" --post_content="Taken by Jane, $EMAIL" --post_parent="$P" --porcelain | tr -d '\r' | tail -1)
+W post meta update "$M" _wp_attachment_image_alt "A chart" >/dev/null
+W post meta update "$M" _visibility_source_url "https://private.example/raw/a.png" >/dev/null
+W post meta update "$P" _thumbnail_id "$M" >/dev/null
+# Owner controls: agents may change hero_subtitle only.
+W option update visibility_controls '{"actions":["create_drafts","edit_content","edit_meta","edit_fields"],"postTypes":["post","page"],"lockedPostIds":[],"fieldAllowlist":["meta:hero_subtitle"],"anyPostMeta":false}' --format=json >/dev/null
+
+leak() { python3 -c "import sys; s=sys.stdin.read(); print([x for x in sys.argv[1:] if x in s])" "$EMAIL" "$PHONE" "$IP" "private.example"; }
+
+# 1. Default read: no meta list, slim featured image.
+D=$(call GET "/posts/$P")
+check "$(echo "$D" | jget "'meta' in d")" "False" "default read: no list of post settings"
+check "$(echo "$D" | jget "sorted(d['featuredMedia'].keys())")" "['altText', 'caption', 'filename', 'height', 'id', 'mediaId', 'mimeType', 'slug', 'title', 'url', 'width']" "default read: featured image without description, source address, parent or date"
+check "$(echo "$D" | leak)" "[]" "default read: no personal data"
+
+# 2. include=meta: names everything, values only where allowed.
+F=$(call GET "/posts/$P?include=meta")
+val() { echo "$F" | jget "list(m['value'] for m in d['meta'] if m['key']=='$1')[0]"; }
+check "$(val hero_subtitle)" "Old subtitle" "include=meta: the allowed setting has its value"
+check "$(val contact_email)" "(not shared: personal data)" "include=meta: contact_email named, value withheld (personal)"
+check "$(val lead_notes)" "(not shared: personal data)" "include=meta: a value holding a phone number is withheld (personal)"
+check "$(val reading_time)" "(not shared: agents may not change this)" "include=meta: an unrelated setting is named, value withheld"
+check "$(echo "$F" | jget "list(m.get('withheld', False) for m in d['meta'] if m['key']=='contact_email')[0]")" "True" "include=meta: marked withheld"
+check "$(echo "$F" | leak)" "[]" "include=meta: no personal data"
+
+# 3. Profile: personal samples dropped.
+W transient delete visibility_site_profile >/dev/null 2>&1
+R=$(call GET /profile)
+check "$(echo "$R" | jget "list(m['sample'] for m in d['postMeta'] if m['key']=='reading_time')")" "['4 min']" "profile: a plain sample is kept"
+check "$(echo "$R" | jget "list(m['sample'] for m in d['postMeta'] if m['key'] in ('contact_email','lead_notes','last_editor_ip'))")" "[None, None, None]" "profile: personal samples dropped"
+check "$(echo "$R" | leak)" "[]" "profile: no personal data"
+
+# 4. The media library's own read still has every field (the alt-text job uses it).
+G=$(call GET "/media?id=$M")
+check "$(echo "$G" | jget "'description' in d['items'][0] and 'sourceUrl' in d['items'][0]")" "True" "GET /media: the library's own read keeps every field"
+
+# 5. A permitted targeted edit: meta.update on hero_subtitle, then roll back.
+act() { local rid="t590-$RANDOM$RANDOM"; call POST /events/action-approved "{\"requestId\":\"$rid\",\"actionType\":\"$1\",\"actionPayload\":$2}"; }
+A=$(act meta.update "{\"postId\":$P,\"meta\":{\"hero_subtitle\":\"New subtitle\"}}")
+check "$(echo "$A" | jget "(d['ok'], d['result']['before'], d['result']['after'])")" "(True, {'hero_subtitle': 'Old subtitle'}, {'hero_subtitle': 'New subtitle'})" "allowed edit: applied, before → after"
+CH=$(echo "$A" | jget "d['result']['changeId']")
+check "$(call POST "/changes/$CH/rollback" '{}' | jget "d['ok']")" "True" "allowed edit: rolled back"
+check "$(W post meta get "$P" hero_subtitle | tr -d '\r')" "Old subtitle" "allowed edit: the old value is back"
+B=$(act meta.update "{\"postId\":$P,\"meta\":{\"contact_email\":\"x@example.org\"}}")
+check "$(echo "$B" | jget "d['ok']")" "False" "a setting the owner didn't allow is still refused"
+check "$(echo "$B" | leak)" "[]" "the refusal names no personal data"
+summary

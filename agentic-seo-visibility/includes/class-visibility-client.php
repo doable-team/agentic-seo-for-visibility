@@ -430,7 +430,8 @@ class Visibility_Client {
     $site_id = self::site_id();
     return self::api_post(
       '/api/wordpress/plugin/sites/' . rawurlencode($site_id) . '/requests/' . rawurlencode($request_id) . '/execution-result',
-      ['ok' => (bool) $ok, 'result' => $result, 'errorMessage' => $error_message]
+      // #590: an error message never carries an email address, phone number or IP to Visibility.
+      ['ok' => (bool) $ok, 'result' => $result, 'errorMessage' => $error_message === null ? null : Visibility_Privacy::scrub($error_message)]
     );
   }
 

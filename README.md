@@ -124,6 +124,13 @@ All endpoints send `Cache-Control: private, no-store` so page-cache plugins (Lit
 
 ### 2.1.3 (committed, not released yet)
 
+- Minimum data (#590, app DECISIONS #526): `Visibility_Privacy` `meta_value()` / `field_value()` / `scrub()`.
+  `GET /posts/{id}` without `include` no longer lists post meta; `include=meta` keeps every key but sends a value only
+  when `writable` (the owner lets agents change it; `withheld: true` otherwise, personal keys/values say so); a custom
+  field keeps its value unless its key or value looks personal and it isn't allowed; `featuredMedia` inside a post
+  drops `description`, `sourceUrl`, `postId`, `date` (the media library's own `GET /media` keeps them); `/profile`
+  drops personal meta samples; error text to Visibility has emails, phones and IPs replaced. Field and destination
+  inventory: app `docs/features/wordpress-data.md`. Checked by `tests/t-minimize.sh` (single site and `/shop/`).
 - Privacy (#589, app DECISIONS #525): `includes/class-visibility-privacy.php`. `Visibility_Privacy::disclosure()` is
   shown on Agentic SEO › Connection before the pairing-code field and while connected (what is shared, why, the
   policy link https://app.visibility.so/privacy and support@visibility.so); `removal_note()` explains disconnect vs

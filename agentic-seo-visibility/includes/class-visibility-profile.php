@@ -153,7 +153,8 @@ class Visibility_Profile {
         $keys[$key]['posts']++;
         $keys[$key]['types'][$post->post_type] = true;
         $v = isset($values[0]) ? maybe_unserialize($values[0]) : null;
-        if ($keys[$key]['sample'] === null && is_scalar($v) && (string) $v !== '') $keys[$key]['sample'] = mb_substr((string) $v, 0, 100);
+        // #590: no sample for a key or value that looks like personal data.
+        if ($keys[$key]['sample'] === null && is_scalar($v) && (string) $v !== '' && !Visibility_Privacy::personal_key($key) && !Visibility_Privacy::looks_personal($v)) $keys[$key]['sample'] = mb_substr((string) $v, 0, 100);
       }
     }
     uasort($keys, function ($a, $b) { return $b['posts'] - $a['posts']; });

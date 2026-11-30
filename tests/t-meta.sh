@@ -43,22 +43,31 @@ update_post_meta($P, 'obj_value', ['k' => ['n' => 1], 'o' => new ArrayObject([1]
 add_post_meta($P, 'multi_value', 'one'); add_post_meta($P, 'multi_value', 'two');
 " >/dev/null
 
+# #590: a value is only sent for keys agents may change, so the value checks below run with
+# those keys allowed ("any post meta" mode + the protected ones named); the withheld check
+# runs with no controls first.
+W0=$(api $S GET "/posts/$P?include=meta")
+check "$(echo "$W0" | jget "list((m['value'], m.get('withheld')) for m in d['meta'] if m['key']=='_my_plugin_note')[0]")" "('(not shared: agents may not change this)', True)" "#590 inventory: a key agents may not change is named, its value withheld"
+check "$(echo "$W0" | jget "list(m['value'] for m in d['meta'] if m['key']=='_yoast_wpseo_title')[0]")" "(not shared: agents may not change this)" "#590 inventory: an SEO plugin's key is read through seo, not here"
+api $S POST /events/site-config-changed '{"controls":{"actions":["create_drafts","edit_meta"],"postTypes":["post","page"],"lockedPostIds":[],"fieldAllowlist":["meta:_my_plugin_note","meta:_vis_t_count"],"anyPostMeta":true}}' >/dev/null
 M=$(api $S GET "/posts/$P?include=meta")
+api $S POST /events/site-config-changed '{"controls":null}' >/dev/null
 q() { echo "$M" | jget "$1"; }
 keys="{m['key']:m for m in d['meta']}"
 check "$(q "list(k for k in ['my_api_token','_stripe_secret_x','_user_session_id','_edit_last','_wp_old_slug','_visibility_created'] if k in $keys)")" "[]" "inventory: secrets, housekeeping and Visibility keys not listed"
-check "$(q "$keys['_my_plugin_note']['value'], $keys['_my_plugin_note']['protected'], $keys['_my_plugin_note']['registered'], $keys['_my_plugin_note']['writable']")" "('Hello note', True, False, False)" "inventory: protected unregistered key listed, not writable without permission"
+check "$(echo "$W0" | jget "list((m['protected'], m['registered'], m['writable']) for m in d['meta'] if m['key']=='_my_plugin_note')[0]")" "(True, False, False)" "inventory: protected unregistered key listed, not writable without permission"
+check "$(q "$keys['_my_plugin_note']['value']")" "Hello note" "inventory: allowed, its value is sent"
 check "$(q "$keys['_elementor_data']['value'], $keys['_elementor_data']['writable']")" "('(page builder data, 31 chars)', False)" "inventory: page builder data masked, read-only"
 check "$(q "$keys['_et_pb_use_builder']['writable']")" "False" "inventory: Divi key read-only"
-check "$(q "$keys['_yoast_wpseo_title']['value'], $keys['_yoast_wpseo_title']['writable'], $keys['_yoast_wpseo_title'].get('via')")" "('Yoast T', False, 'seo_meta.update')" "inventory: SEO plugin key readable, read-only"
+check "$(q "$keys['_yoast_wpseo_title']['writable'], $keys['_yoast_wpseo_title'].get('via')")" "(False, 'seo_meta.update')" "inventory: SEO plugin key listed, read-only (value through seo)"
 check "$(q "$keys['rank_math_title']['writable']")" "False" "inventory: rank_math key read-only"
 check "$(q "$keys['_vis_t_count']['value'], $keys['_vis_t_count']['type'], $keys['_vis_t_count']['registered'], $keys['_vis_t_count']['showInRest']")" "(3, 'integer', True, False)" "inventory: registered int (not in REST) with type"
 check "$(q "$keys['vis_t_list']['value'], $keys['vis_t_list']['type']")" "(['a', 'b'], 'array')" "inventory: array value JSON-safe"
 check "$(q "len($keys['big_value']['value']), $keys['big_value'].get('truncated')")" "(4096, True)" "inventory: long value cut at 4 KB with truncated:true"
 check "$(q "$keys['obj_value']['type'], $keys['obj_value']['value']['k']")" "('object', {'n': 1})" "inventory: object JSON-safe (no PHP objects built)"
-check "$(q "$keys['multi_value']['value'], $keys['multi_value'].get('multiple'), $keys['multi_value']['writable']")" "(['one', 'two'], True, False)" "inventory: several values listed as a list"
+check "$(q "$keys['multi_value'].get('multiple'), $keys['multi_value']['writable'], $keys['multi_value'].get('withheld')")" "(True, False, True)" "inventory: several values: listed, never changeable, so its values are withheld (#590)"
 check "$(q "$keys['_vis_t_flag']['exists'], $keys['_vis_t_flag']['value']")" "(False, None)" "inventory: registered key without a value listed with exists:false"
-check "$(api $S GET "/posts/$P" | jget "'meta' in d and 'fields' in d")" "True" "default full read includes meta"
+check "$(api $S GET "/posts/$P" | jget "('meta' in d, 'fields' in d)")" "(False, True)" "#590: default full read has fields, not the list of post settings (include=meta)"
 
 # Writes
 R=$(action $S meta.update "{\"postId\":$P,\"meta\":{\"_my_plugin_note\":\"x\"}}")

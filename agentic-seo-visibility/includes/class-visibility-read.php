@@ -170,7 +170,7 @@ class Visibility_Read {
     foreach ($registered as $key => $args) {
       if (empty($args['show_in_rest']) || is_protected_meta($key, 'post')) continue;
       $single = !empty($args['single']);
-      $value = get_post_meta($post->ID, $key, $single);
+      $value = Visibility_Privacy::field_value($key, false, get_post_meta($post->ID, $key, $single));
       $out[] = [
         'key'      => $key,
         'label'    => !empty($args['description']) ? $args['description'] : $key,

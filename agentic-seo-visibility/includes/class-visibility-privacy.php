@@ -29,6 +29,65 @@ class Visibility_Privacy {
     add_action('admin_init', [__CLASS__, 'suggest_policy_text']);
   }
 
+  // ─── Minimum data (#590) ─────────────────────────────────────────────
+  //
+  // Routine SEO reads get only what SEO work needs (app DECISIONS #526):
+  //  - A post setting (meta) keeps its key, type and label, but its value is
+  //    sent only when the owner lets agents change that key (then it is needed
+  //    for the before → after and for undo). SEO plugins' keys are read through
+  //    `seo`; page builder data is only a size note.
+  //  - A custom field (ACF, Meta Box, Pods…) is page content, so its value is
+  //    sent, except when its key or its value looks like personal data (an
+  //    email, phone, address, IP, birth date…) and the owner hasn't allowed it.
+  //  - Allowed keys always carry their real value, so targeted edits, approval
+  //    and undo work exactly as before.
+
+  /** Words in a key that mark personal data. */
+  const PERSONAL_WORDS = ['email', 'e_mail', 'mail_address', 'phone', 'mobile', 'telephone', 'whatsapp', 'address', 'street', 'postcode', 'postal', 'zip_code', 'zipcode', 'ip_address', 'user_ip', 'remote_addr', 'birth', 'dob', 'ssn', 'passport', 'national_id', 'tax_id', 'iban', 'card_number', 'billing', 'shipping', 'customer', 'first_name', 'last_name', 'full_name', 'user_login'];
+
+  /** Sent instead of a withheld value. */
+  const WITHHELD = '(not shared: agents may not change this)';
+  const PERSONAL = '(not shared: personal data)';
+
+  public static function personal_key($key) {
+    $k = strtolower((string) $key);
+    foreach (self::PERSONAL_WORDS as $w) if (strpos($k, $w) !== false) return true;
+    return false;
+  }
+
+  /** A value that holds an email address, phone number or IP address (any depth). */
+  public static function looks_personal($v) {
+    if (is_array($v) || is_object($v)) {
+      foreach ((array) $v as $x) if (self::looks_personal($x)) return true;
+      return false;
+    }
+    if (!is_scalar($v)) return false;
+    $s = (string) $v;
+    return (bool) preg_match('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', $s)
+      || (bool) preg_match('/\b(?:\d{1,3}\.){3}\d{1,3}\b/', $s)
+      || (bool) preg_match('/(?:\+|\b00)\d[\d\s().-]{7,}\d/', $s);
+  }
+
+  /** Free text with email addresses, phone numbers and IPs replaced (error messages, samples). */
+  public static function scrub($text) {
+    $s = (string) $text;
+    $s = preg_replace('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', '[email]', $s);
+    $s = preg_replace('/\b(?:\d{1,3}\.){3}\d{1,3}\b/', '[ip]', $s);
+    return preg_replace('/(?:\+|\b00)\d[\d\s().-]{7,}\d/', '[phone]', $s);
+  }
+
+  /** A post setting's value as sent: the value when agents may change it, else a note. */
+  public static function meta_value($key, $allowed, $value) {
+    if ($allowed) return $value;
+    return (self::personal_key($key) || self::looks_personal($value)) ? self::PERSONAL : self::WITHHELD;
+  }
+
+  /** A custom field's value as sent: page content is kept; personal data only when agents may change it. */
+  public static function field_value($key, $allowed, $value) {
+    if ($allowed) return $value;
+    return (self::personal_key($key) || self::looks_personal($value)) ? self::PERSONAL : $value;
+  }
+
   /** The short disclosure, as safe HTML (shown before pairing and while connected). */
   public static function disclosure($paired) {
     $intro = $paired
@@ -37,7 +96,7 @@ class Visibility_Privacy {
     $items = [
       __('When you connect: the pairing code, this site\'s address and name, and the WordPress and plugin versions.', 'agentic-seo-visibility'),
       __('About once a day, and when you pause or check in: the plugin version and whether Visibility is paused on this site.', 'agentic-seo-visibility'),
-      __('When your Visibility project\'s agents ask: your posts, pages and products (with their authors\' display names), categories and tags, image details, SEO fields, custom fields and the site\'s setup (theme, the plugins it works with, its own settings). Nothing is read unless asked.', 'agentic-seo-visibility'),
+      __('When your Visibility project\'s agents ask: your posts, pages and products (with their authors\' display names), categories and tags, image details, SEO fields, custom fields and the site\'s setup (theme, the plugins it works with, its own settings). Other post settings are listed by name only, with their values only when you let agents change them; anything that looks like personal data (an email, phone number, address or IP) in them is not shared. Nothing is read unless asked.', 'agentic-seo-visibility'),
       __('After it makes a change someone approved in Visibility: whether it worked and what changed.', 'agentic-seo-visibility'),
     ];
     $list = '';
@@ -75,7 +134,7 @@ class Visibility_Privacy {
     $content =
       $p('<strong class="privacy-policy-tutorial">' . esc_html__('Suggested text:', 'agentic-seo-visibility') . ' </strong>'
         . esc_html__('This website uses Visibility, a service run by Doable Team, to help manage its search optimisation and content. The "Agentic SEO for Visibility" plugin connects this website to Visibility.', 'agentic-seo-visibility'))
-      . $p(esc_html__('What is shared with Visibility: the website\'s address and name, its WordPress and plugin versions, and, when the website owner\'s Visibility project asks for it, the website\'s published and draft content (posts, pages, products, categories and tags, image details such as file names and alt text, and SEO settings) with the display names of their authors, and the result of changes the owner approved. The plugin does not send visitors\' personal data such as comments, orders, form entries or visitors\' IP addresses.', 'agentic-seo-visibility'))
+      . $p(esc_html__('What is shared with Visibility: the website\'s address and name, its WordPress and plugin versions, and, when the website owner\'s Visibility project asks for it, the website\'s published and draft content (posts, pages, products, categories and tags, image details such as file names and alt text, and SEO settings) with the display names of their authors, and the result of changes the owner approved. Other post settings are shared only when the owner lets the service change them, and values that look like personal data (email addresses, phone numbers, addresses, IP addresses) in post settings, custom fields, image details and error messages are left out. The plugin does not send visitors\' personal data such as comments, orders, form entries or visitors\' IP addresses.', 'agentic-seo-visibility'))
       . $p(esc_html__('Why: so the website owner can review search improvements and content drafts in Visibility, and so the changes they approve are made on this website.', 'agentic-seo-visibility'))
       . $p(sprintf(
         /* translators: 1: link to Visibility's privacy policy, 2: contact email link. */

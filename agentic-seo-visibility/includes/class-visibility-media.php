@@ -108,7 +108,13 @@ class Visibility_Media {
     return $local ? (int) $local : 0;
   }
 
-  public static function serialize($attachment_id, $reused = null) {
+  /**
+   * $full (#590): the media library's own reads (GET /media, an upload) get every field;
+   * an image shown inside a post (featuredMedia) gets only what SEO work uses: id, url,
+   * alt text, title, caption, size and file name. The description (free text) and the
+   * address it was copied from stay on the site.
+   */
+  public static function serialize($attachment_id, $reused = null, $full = true) {
     $post = get_post($attachment_id);
     if (!$post || $post->post_type !== 'attachment') return null;
     $meta = wp_get_attachment_metadata($post->ID);
@@ -131,6 +137,7 @@ class Visibility_Media {
       'date'        => mysql2date('c', $post->post_date_gmt && $post->post_date_gmt !== '0000-00-00 00:00:00' ? $post->post_date_gmt : current_time('mysql', true), false),
     ];
     if ($reused !== null) $out['reused'] = (bool) $reused;
+    if (!$full) unset($out['description'], $out['sourceUrl'], $out['postId'], $out['date']);
     return $out;
   }
 

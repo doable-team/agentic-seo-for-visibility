@@ -148,14 +148,20 @@ class Visibility_Meta {
         $out[] = $item;
         continue;
       }
-      list($item['value'], $truncated) = self::json_safe($value);
-      if ($truncated) $item['truncated'] = true;
-
       $reason = self::read_only_reason($key, $post, $owned);
       if ($reason === 'seo_meta.update') $item['via'] = 'seo_meta.update';
       elseif ($reason === 'fields.update') { $item['via'] = 'fields.update'; $item['fieldKey'] = $owned[$key]; }
       $item['writable'] = $reason === null && !$multiple && (!$args || !empty($args['single']))
         && Visibility_Policy::meta_allowed($key, $exists || $args);
+      // #590: the value only travels when agents may change this key (needed for before → after and
+      // undo). SEO plugin keys are read through `seo`; a custom field's value through `fields`.
+      if ($item['writable'] || !$exists) {
+        list($item['value'], $truncated) = self::json_safe($value);
+        if ($truncated) $item['truncated'] = true;
+      } else {
+        $item['value'] = Visibility_Privacy::meta_value($key, false, $value);
+        $item['withheld'] = true;
+      }
       $out[] = $item;
     }
     return $out;

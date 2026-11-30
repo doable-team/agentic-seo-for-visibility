@@ -322,7 +322,10 @@ class Visibility_Fields {
   public static function for_post($post) {
     $out = [];
     foreach (self::schema($post->post_type, $post->ID) as $f) {
-      $f['value'] = self::get_value($post->ID, $f);
+      $v = self::get_value($post->ID, $f);
+      // #590: a field the owner hasn't allowed keeps its value (page content), unless it is personal data.
+      $f['value'] = Visibility_Privacy::field_value(empty($f['metaKey']) ? $f['key'] : $f['metaKey'], !empty($f['writable']), $v);
+      if ($f['value'] !== $v) $f['withheld'] = true;
       $out[] = $f;
     }
     return $out;

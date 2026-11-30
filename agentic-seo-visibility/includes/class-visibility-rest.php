@@ -293,7 +293,7 @@ class Visibility_REST {
       'ok'        => (bool) $run['ok'],
       'requestId' => $request_id,
       'result'    => $run['result'],
-      'error'     => $run['error'],
+      'error'     => $run['error'] === null ? null : Visibility_Privacy::scrub($run['error']), // #590
     ];
     if (!$run['ok'] && !empty($run['errorCode'])) $out['errorCode'] = $run['errorCode'];
     if ($run['duplicate']) $out['duplicate'] = true;
@@ -474,13 +474,14 @@ class Visibility_REST {
 
   /**
    * GET /posts/{id}?include=seo,fields,meta,blocks,builder,terms (or include=all).
-   * Without `include` everything except `blocks` is returned.
+   * Without `include`: everything except `blocks` and `meta` (#590: the full
+   * list of post settings is only read when asked for).
    */
   public function get_post(WP_REST_Request $request) {
     $post = $this->readable_post($request['id']);
     if (is_wp_error($post)) return $post;
     $inc = $request->get_param('include');
-    $parts = ['seo', 'fields', 'meta', 'builder', 'terms', 'images'];
+    $parts = ['seo', 'fields', 'builder', 'terms', 'images'];
     if (is_string($inc) && $inc !== '') {
       $parts = $inc === 'all' ? ['seo', 'fields', 'meta', 'builder', 'terms', 'images', 'blocks'] : array_map('trim', explode(',', $inc));
     }
@@ -924,7 +925,7 @@ class Visibility_REST {
    * Full post. $parts picks the optional sections (seo, fields, builder,
    * terms, images, blocks); the basic fields are always there.
    */
-  private function serialize_post_full($post_id, array $parts = ['seo', 'fields', 'meta', 'builder', 'terms', 'images']) {
+  private function serialize_post_full($post_id, array $parts = ['seo', 'fields', 'builder', 'terms', 'images']) {
     $post = get_post($post_id);
     if (!$post) return null;
     $categories = is_object_in_taxonomy($post->post_type, 'category') ? wp_get_post_categories($post_id, ['fields' => 'all']) : [];
@@ -982,7 +983,7 @@ class Visibility_REST {
   }
 
   private function serialize_media($attachment_id) {
-    return Visibility_Media::serialize($attachment_id);
+    return Visibility_Media::serialize($attachment_id, null, false);
   }
 
   private function safe_iso($mysql_gmt) {

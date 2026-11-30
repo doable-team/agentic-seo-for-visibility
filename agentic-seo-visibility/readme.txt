@@ -87,7 +87,7 @@ Pairing codes are valid for 10 minutes and are single-use. If yours times out, g
 
 = What data does this plugin send to Visibility? =
 
-When you connect: the pairing code, your site's address and name, and the WordPress and plugin versions. About once a day (and when you pause, check in or update the plugin): the plugin version and whether Visibility is paused on the site. When your Visibility project's agents ask: your posts, pages and products with their authors' display names, categories and tags, image details, SEO fields, custom fields and the site's setup (theme, the plugins it works with, its own settings). After it carries out a change someone approved: whether it worked and what changed. It never sends passwords, comments, orders, form entries or visitors' data. The same list is shown on Agentic SEO → Connection before you enter a code, and WordPress's Privacy Policy Guide (Settings → Privacy) gets suggested text for your site's privacy policy. See the **External services** section below for every network call.
+When you connect: the pairing code, your site's address and name, and the WordPress and plugin versions. About once a day (and when you pause, check in or update the plugin): the plugin version and whether Visibility is paused on the site. When your Visibility project's agents ask: your posts, pages and products with their authors' display names, categories and tags, image details, SEO fields, custom fields and the site's setup (theme, the plugins it works with, its own settings). Other post settings are listed by name only; their values are sent only for settings you let agents change. Values that look like personal data (an email, phone number, address or IP) in post settings, custom fields, image details and error messages are left out. After it carries out a change someone approved: whether it worked and what changed. It never sends passwords, comments, orders, form entries or visitors' data. The same list is shown on Agentic SEO → Connection before you enter a code, and WordPress's Privacy Policy Guide (Settings → Privacy) gets suggested text for your site's privacy policy. See the **External services** section below for every network call.
 
 = What is the difference between disconnecting, deleting the plugin and deleting my data in Visibility? =
 
@@ -125,7 +125,7 @@ POST calls to Visibility (the execution result above) also carry an `X-Visibilit
 
 5. **POST https://app.visibility.so/api/wordpress/plugin/disconnect**: sent when you click Disconnect on the Agentic SEO → Connection screen, with the site token. Tells Visibility to remove your site from the project. Local cleanup proceeds even if Visibility is unreachable.
 
-Inbound requests from Visibility, authenticated with the shared site token (and signed with it, with a timestamp and a one-time number, so a copied request cannot be replayed), reach the plugin at `/wp-json/visibility/v1/*`. Your Visibility project's agents use them to read your posts, pages and products (content, status, links, SEO fields, custom fields, image details, and the author's display name), categories and tags, the site's setup (WordPress, PHP and plugin versions, theme, the SEO, cache, page-builder and language plugins it works with, post counts, timezone, the default author's display name) and the plugin's own change history, and to carry out changes someone approved. No content leaves your site on its own; it only travels when the Visibility project this site is paired to asks for it. Visitors' data (comments, orders, form entries, IP addresses) is never read or sent.
+Inbound requests from Visibility, authenticated with the shared site token (and signed with it, with a timestamp and a one-time number, so a copied request cannot be replayed), reach the plugin at `/wp-json/visibility/v1/*`. Your Visibility project's agents use them to read your posts, pages and products (content, status, links, SEO fields, custom fields, image details, and the author's display name), categories and tags, the site's setup (WordPress, PHP and plugin versions, theme, the SEO, cache, page-builder and language plugins it works with, post counts, timezone, the default author's display name) and the plugin's own change history, and to carry out changes someone approved. No content leaves your site on its own; it only travels when the Visibility project this site is paired to asks for it. Visitors' data (comments, orders, form entries, IP addresses) is never read or sent. Only what each job needs is returned: a page read without `include=meta` has no list of post settings, a post setting's value is sent only when the site owner lets agents change it, an image inside a page comes without its description or source address, and email addresses, phone numbers and IPs are removed from setting samples and error messages.
 
 Service: Visibility, run by Doable Team. Service URL: https://app.visibility.so
 Privacy policy: https://app.visibility.so/privacy (requests to access, export or delete data: support@visibility.so)
@@ -134,6 +134,12 @@ Suggested text for your own privacy policy is in Settings → Privacy → Policy
 == Changelog ==
 
 = 2.1.3 =
+* **Only what each job needs.** When Visibility reads a page, other post
+  settings are listed by name and their values are only shared when you let
+  agents change them; anything that looks like personal data (an email, phone
+  number, address or IP) in settings, custom fields, image details and error
+  messages is left out. The full list of post settings is only read when an
+  agent asks for it. Changes you allow, approvals and Undo work as before.
 * **What is shared, before you connect.** Agentic SEO → Connection now says
   plainly what the plugin shares with Visibility and why, with a link to
   Visibility's privacy policy, before you enter a pairing code and while the
