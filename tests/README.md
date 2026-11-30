@@ -92,6 +92,6 @@ runs WP-CLI against the site, and the plugin copied into each site.
   - `t-redirect-sources.sh` + `fixtures/vis-folder-home.php` — sources refused on a root and a folder install (#561).
   - `t-hardening.sh` — https-only pairing (VISIBILITY_ALLOW_HTTP), signed-only for new pairings, 413 / 429 + Retry-After, block and edit limits, POST /auth/disconnect (#565, #580).
   - `t-faq-blocks.sh` — `SITE=2 PLUGIN=rankmath`, `SITE=3 PLUGIN=yoast`, `SITE=1 PLUGIN=none`: POST /blocks/faq FAQ and How-to valid in the editor, FAQ schema on the page, profile faqBlocks, mismatch reported (#571, #567).
-  - `t-blocks-checks.sh` — blockSummary.problems for head tags, unclosed HTML and core blocks whose HTML and attributes differ, each checked against the editor (#567, #573). `t1-block-edit.sh` — plain HTML inserts refused on block pages (#574).
+  - `t-blocks-checks.sh` — blockSummary.problems for head tags, unclosed HTML and core blocks whose HTML and attributes differ (image, list, quote, code, and a heading whose <hN> isn't its level), each checked against the editor (#567, #573). `t1-block-edit.sh` — plain HTML inserts refused on block pages (#574).
   - `t-admin-copy.sh` — WP admin wording and "any post setting" in the controls table (#581).
 

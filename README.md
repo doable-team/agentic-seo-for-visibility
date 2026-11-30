@@ -90,7 +90,7 @@ After pairing, both sides authenticate with `Authorization: Bearer <siteToken>`.
 | `GET`    | `/wp-json/visibility/v1/health` | Site info + post counts + plugin version |
 | `GET`    | `/wp-json/visibility/v1/posts` | List with `?search=`, `?status=`, `?page=`, `?per_page=` |
 | `POST`   | `/wp-json/visibility/v1/posts` | Create (title, content, excerpt, status, slug, categories[], tags[], featured_media, date) |
-| `GET`    | `/wp-json/visibility/v1/posts/{id}` | One post (incl. content + taxonomy + featuredMedia) |
+| `GET`    | `/wp-json/visibility/v1/posts/{id}` | One post (incl. content + taxonomy + featuredMedia); `?include=blocks` adds `blocks` and `blockSummary` (see below) |
 | `PATCH`  | `/wp-json/visibility/v1/posts/{id}` | Update (same body shape as create) |
 | `DELETE` | `/wp-json/visibility/v1/posts/{id}` | Trash (`?force=true` to permanently delete) |
 | `GET`    | `/wp-json/visibility/v1/categories` | List with `?search=` |
@@ -105,9 +105,29 @@ After pairing, both sides authenticate with `Authorization: Bearer <siteToken>`.
 | `GET`    | `/wp-json/visibility/v1/changes/{id}` | One change with before/after |
 | `POST`   | `/wp-json/visibility/v1/changes/{id}/rollback` | Undo a change (409 when the post changed since) |
 
+`blockSummary` (2.1.0+) is the check after saving: `hasBlocks`, `total`, `classicBlocks`, `invalid` (sentences) and,
+since 2.1.2, `problems: [{block, path, kind, detail}]` for what the block editor or the browser would trip over
+(`Visibility_Meta::block_problems`). Kinds:
+
+| Kind | Reported when | Since |
+|---|---|---|
+| `head_tag` | a page-head tag (`title`, `head`, `html`, `body`, `base`, `meta`, `link`) is in a block's text (`meta`/`link` are allowed in Custom HTML, Classic and shortcode blocks) | 2.1.2 |
+| `unbalanced` | a block's HTML has a tag that never closes or closes out of order | 2.1.2 |
+| `faq_mismatch` | a FAQ block's attributes and HTML disagree (`Visibility_FAQ::mismatch`) | 2.1.2 |
+| `block_attrs` | a core block's HTML says something its attributes don't (`core_mismatch`): an image's `wp-image-N` without `"id":N`; a list's `<ol>` / `start` / `reversed` missing from its attributes; a quote's text directly in `<blockquote>`; a code block without `<pre><code>`; a heading whose `<hN>` isn't its `level` (2 when missing) | 2.1.2; heading 2.1.3 |
+
+Checked end to end, each against the real block editor, by `tests/t-blocks-checks.sh` (and `t-faq-blocks.sh`).
+
 All endpoints send `Cache-Control: private, no-store` so page-cache plugins (LiteSpeed, WP Rocket, Cloudflare) can't serve stale unauthenticated bodies.
 
 ## Changelog (developer notes)
+
+### 2.1.3 (committed, not released yet)
+
+- `core_mismatch` checks `core/heading`: the block's `<hN>` must match its `level` (2 when the attribute is missing),
+  otherwise `blockSummary.problems` gets a `block_attrs` entry (#567 re-QA). Cases in `tests/t-blocks-checks.sh`.
+- When released: the Visibility app's `PLUGIN_LATEST` is bumped to 2.1.3 after it is live on wordpress.org (see
+  RELEASING.md).
 
 ### 2.0.0 (not released yet)
 

@@ -492,6 +492,14 @@ class Visibility_Meta {
       case 'core/code':
         if (!preg_match('#<pre\b[^>]*>\s*<code\b#i', $own)) return 'a code block needs <pre><code>…</code></pre> (use core/preformatted for <pre> alone)';
         return null;
+      case 'core/heading':
+        // #567: the editor rebuilds <h{level}> from "level" (2 when it is missing) and compares the tag.
+        $level = isset($a['level']) ? (int) $a['level'] : 2;
+        if (!preg_match('/^\s*<([a-zA-Z][a-zA-Z0-9]*)\b/', $own, $m)) return null;
+        $tag = strtolower($m[1]);
+        if (!preg_match('/^h([1-6])$/', $tag, $h)) return sprintf('a heading block needs an <h1>–<h6> tag, not <%s>', $tag);
+        if ((int) $h[1] === $level) return null;
+        return sprintf('the heading is <%s> but the block says level %d (%s "level":%d %s the block comment)', $tag, $level, isset($a['level']) ? 'set' : 'add', $h[1], isset($a['level']) ? 'in' : 'to');
     }
     return null;
   }

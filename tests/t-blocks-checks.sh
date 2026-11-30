@@ -3,7 +3,8 @@
 # a page-head tag written as words in the text (a <title> hides the rest of the
 # live page), HTML that doesn't close inside a block, and (t-faq-blocks.sh) a FAQ
 # block whose attributes and HTML differ; core image / list / quote / code
-# blocks whose HTML doesn't match their attributes (#573). The four posts from the issue: three
+# blocks whose HTML doesn't match their attributes (#573), and a core heading whose
+# <hN> tag isn't its level (#567 re-QA). The four posts from the issue: three
 # broken ones are reported, the good one (tags in backticks) is not; the editor
 # result is read in headless Chrome as a control. Needs NODE_PATH + Chrome.
 cd "$(dirname "$0")"; . ./lib.sh
@@ -98,15 +99,34 @@ G1=$(post "good forms" "<!-- wp:image {\"id\":$MID} -->
 <li>Three</li>
 <!-- /wp:list-item --></ol>
 <!-- /wp:list -->")
-for p in "$B1 core/image" "$B2 core/quote" "$B3 core/code" "$B4 core/list"; do set -- $p
+# #567 re-QA: a heading whose <hN> isn't its "level" (2 when the attribute is missing).
+B5=$(post "heading level 3, h2 tag" '<!-- wp:heading {"level":3} -->
+<h2 class="wp-block-heading">Level three in the comment, h2 in the HTML</h2>
+<!-- /wp:heading -->')
+B6=$(post "heading no level, h3 tag" '<!-- wp:heading -->
+<h3 class="wp-block-heading">No level in the comment, h3 in the HTML</h3>
+<!-- /wp:heading -->')
+G2=$(post "headings written correctly" '<!-- wp:heading -->
+<h2 class="wp-block-heading">No level, h2</h2>
+<!-- /wp:heading -->
+
+<!-- wp:heading {"level":3} -->
+<h3 class="wp-block-heading">Level 3, h3</h3>
+<!-- /wp:heading -->')
+for p in "$B1 core/image" "$B2 core/quote" "$B3 core/code" "$B4 core/list" "$B5 core/heading" "$B6 core/heading"; do set -- $p
   check "$(sum $1)" "['block_attrs']" "$2 with HTML its attributes don't match: reported"
 done
+check "$(api $S GET "/posts/$B5?include=blocks" | jget "d['blockSummary']['problems'][0]['detail']")" 'Block 0 (core/heading): the heading is <h2> but the block says level 3 (set "level":2 in the block comment); the block editor marks it invalid.' "heading level 3 with <h2>: says which tag and which level"
+check "$(api $S GET "/posts/$B6?include=blocks" | jget "'<h3> but the block says level 2 (add \"level\":3 to' in d['blockSummary']['problems'][0]['detail']")" "True" "heading with no level and <h3>: level 2 assumed, says to add \"level\":3"
 check "$(sum $G1)" "[]" "the same blocks written correctly: nothing reported"
+check "$(sum $G2)" "[]" "headings: h2 with no level and h3 with level 3: nothing reported"
+E=$(editor $B5 $B6 $G2)
+check "$(echo "$E" | python3 -c "import sys,json; print([bool(json.loads(l)['invalid']) for l in sys.stdin])")" "[True, True, False]" "editor (control) agrees on the headings: two invalid, the good ones valid"
 E=$(editor $B1 $B2 $B3 $B4 $G1)
 # WordPress before 6.2 has no inner blocks in quotes and lists, so the "good" forms are newer than its editor.
 if [ "$($WP $S eval 'echo version_compare(get_bloginfo("version"), "6.2", ">=") ? 1 : 0;')" = 1 ]; then GOOD=False; else GOOD=True; fi
 check "$(echo "$E" | python3 -c "import sys,json; print([bool(json.loads(l)['invalid']) for l in sys.stdin])")" "[True, True, True, True, $GOOD]" "editor (control) agrees: four invalid, the good forms valid (WordPress 6.2+)"
-for p in $B1 $B2 $B3 $B4 $G1; do $WP $S post delete $p --force >/dev/null; done
+for p in $B1 $B2 $B3 $B4 $B5 $B6 $G1 $G2; do $WP $S post delete $p --force >/dev/null; done
 $WP $S post delete $MID --force >/dev/null
 
 for p in $P1 $P2 $P3 $P4 $P5; do $WP $S post delete $p --force >/dev/null; done

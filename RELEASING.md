@@ -58,6 +58,11 @@ commits are unaffected.
      --title "vX.Y.Z — short summary" --notes-file notes.md
    ```
 5. Publishing that release triggers the wp.org push. Watch it in the Actions tab.
+6. Once the version is live on wordpress.org (not before), set `PLUGIN_LATEST` in the
+   Visibility app (`apps/api/src/modules/wordpress/versions.ts`, branch `feat/new-ui`)
+   to the new version. Every site below `PLUGIN_LATEST` gets an "update the plugin"
+   note, so bumping it for a version that isn't released asks owners for an update
+   they can't get (app DECISIONS #519).
 
 The workflow refuses to run if the git tag disagrees with the plugin version,
 if `Stable tag` is stale, or if the wp.org tag already exists.

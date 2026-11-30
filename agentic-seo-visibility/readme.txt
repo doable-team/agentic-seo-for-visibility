@@ -4,7 +4,7 @@ Tags: agentic seo, ai content, ai writer, content automation, seo
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.1.2
+Stable tag: 2.1.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -121,6 +121,12 @@ Service URL: https://app.visibility.so
 Terms of service & privacy policy: linked from the Visibility dashboard footer.
 
 == Changelog ==
+
+= 2.1.3 =
+* **Headings in the check after saving.** A heading block whose tag doesn't
+  match its level (for example an <h2> in a block set to level 3, or an <h3>
+  in a block with no level, which means level 2) is now reported, because the
+  block editor marks it as broken. Headings written correctly pass as before.
 
 = 2.1.2 =
 * **Changes sent at the same moment.** When Visibility sends two changes to
