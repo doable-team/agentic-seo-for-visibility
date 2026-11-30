@@ -87,7 +87,15 @@ Pairing codes are valid for 10 minutes and are single-use. If yours times out, g
 
 = What data does this plugin send to Visibility? =
 
-On pairing and once a day for heartbeats, the plugin sends your site URL, site name, WordPress version, and the installed plugin version. After it carries out an approved change it reports the result. Post content only travels when your Visibility project's agents read or change it. See the **External services** section below for the precise endpoint list.
+When you connect: the pairing code, your site's address and name, and the WordPress and plugin versions. About once a day (and when you pause, check in or update the plugin): the plugin version and whether Visibility is paused on the site. When your Visibility project's agents ask: your posts, pages and products with their authors' display names, categories and tags, image details, SEO fields, custom fields and the site's setup (theme, the plugins it works with, its own settings). After it carries out a change someone approved: whether it worked and what changed. It never sends passwords, comments, orders, form entries or visitors' data. The same list is shown on Agentic SEO → Connection before you enter a code, and WordPress's Privacy Policy Guide (Settings → Privacy) gets suggested text for your site's privacy policy. See the **External services** section below for every network call.
+
+= What is the difference between disconnecting, deleting the plugin and deleting my data in Visibility? =
+
+**Disconnect** (Agentic SEO → Connection, or in Visibility): the site forgets its key and stops talking to Visibility, and Visibility drops the site's connection to your project; anything still waiting for approval for this site is withdrawn. What your project already has (drafts, reports, the record of approved changes) stays in Visibility. **Deleting the plugin** removes its key, settings and change history from your site (see "How do I uninstall the plugin?"); disconnect first if you also want Visibility to stop listing the site. **Deleting data in Visibility**: delete the website (Settings › Website) or your account (Settings › Profile) in Visibility, or write to support@visibility.so.
+
+= Does it work on a multisite network? =
+
+Yes. Each site of the network connects on its own with its own pairing code and key, and only shares its own content. Disconnecting one site doesn't affect the others; deleting the plugin from the network removes its settings from every site.
 
 = How do I uninstall the plugin? =
 
@@ -107,22 +115,33 @@ This plugin connects your WordPress site to **Visibility**, an external service 
 
 1. **POST https://app.visibility.so/api/wordpress/plugin/pair**: sent once when you submit a pairing code on the Agentic SEO → Connection screen. Body includes the pairing code, your site URL, site name, WordPress version, and the installed plugin version. The response contains a shared site token plus the connected company and project IDs and names so the plugin can display them.
 
-2. **POST https://app.visibility.so/api/wordpress/plugin/heartbeat**: sent at most once per day from WP-Cron while the plugin is paired. Body includes the installed plugin version; the shared site token is sent in the `Authorization: Bearer` header. Used to refresh the "Last seen" timestamp and pick up renames and the publishing/pause switches.
+2. **POST https://app.visibility.so/api/wordpress/plugin/heartbeat**: sent about once a day from WP-Cron while the plugin is paired, and also when you press Pause or Check in now, and on the first request after the plugin is updated. Body: `pluginVersion`, `paused` (true/false) and `pausedBy` (`wordpress`, `visibility` or empty); the shared site token is sent in the `Authorization: Bearer` header. Used to refresh the "Last seen" timestamp and pick up renames and the publishing/pause switches.
 
 3. **GET https://app.visibility.so/api/wordpress/plugin/sites/{site}/inbox**: sent every 5 minutes from WP-Cron while paired (and at the end of a request from Visibility when that check is late), with the site token, to pick up changes that were approved in Visibility.
 
 4. **POST https://app.visibility.so/api/wordpress/plugin/sites/{site}/requests/{request}/execution-result**: sent after the plugin carries out an approved change, with the site token. Body is whether it worked, its result (for example the post ID and link) or the error message.
 
+POST calls to Visibility (the execution result above) also carry an `X-Visibility-WP-User` header with the WordPress username of the logged-in user when there is one; when the plugin reports from a background task or a call from Visibility, nobody is logged in and the header is empty.
+
 5. **POST https://app.visibility.so/api/wordpress/plugin/disconnect**: sent when you click Disconnect on the Agentic SEO → Connection screen, with the site token. Tells Visibility to remove your site from the project. Local cleanup proceeds even if Visibility is unreachable.
 
-Inbound requests from Visibility, authenticated with the shared site token (and signed with it, with a timestamp and a one-time number, so a copied request cannot be replayed), reach the plugin at `/wp-json/visibility/v1/*` and are used by your Visibility project's agents to read your content and site setup and to carry out approved changes. No content leaves your site on its own; it only travels when the Visibility project this site is paired to asks for it.
+Inbound requests from Visibility, authenticated with the shared site token (and signed with it, with a timestamp and a one-time number, so a copied request cannot be replayed), reach the plugin at `/wp-json/visibility/v1/*`. Your Visibility project's agents use them to read your posts, pages and products (content, status, links, SEO fields, custom fields, image details, and the author's display name), categories and tags, the site's setup (WordPress, PHP and plugin versions, theme, the SEO, cache, page-builder and language plugins it works with, post counts, timezone, the default author's display name) and the plugin's own change history, and to carry out changes someone approved. No content leaves your site on its own; it only travels when the Visibility project this site is paired to asks for it. Visitors' data (comments, orders, form entries, IP addresses) is never read or sent.
 
-Service URL: https://app.visibility.so
-Terms of service & privacy policy: linked from the Visibility dashboard footer.
+Service: Visibility, run by Doable Team. Service URL: https://app.visibility.so
+Privacy policy: https://app.visibility.so/privacy (requests to access, export or delete data: support@visibility.so)
+Suggested text for your own privacy policy is in Settings → Privacy → Policy Guide once the plugin is active.
 
 == Changelog ==
 
 = 2.1.3 =
+* **What is shared, before you connect.** Agentic SEO → Connection now says
+  plainly what the plugin shares with Visibility and why, with a link to
+  Visibility's privacy policy, before you enter a pairing code and while the
+  site is connected; the connected screen also explains the difference
+  between disconnecting, deleting the plugin and deleting your data in
+  Visibility. WordPress's Privacy Policy Guide (Settings → Privacy) gets
+  suggested text for your site's privacy policy; your own policy text is
+  left as it is.
 * **Headings in the check after saving.** A heading block whose tag doesn't
   match its level (for example an <h2> in a block set to level 3, or an <h3>
   in a block with no level, which means level 2) is now reported, because the

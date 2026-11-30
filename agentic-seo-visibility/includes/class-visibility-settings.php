@@ -462,12 +462,17 @@ class Visibility_Settings {
           </form>
 
           <hr style="margin:28px 0" />
+          <div id="visibility-privacy" style="font-size:13px;line-height:1.55;color:#3c434a;max-width:46em">
+            <?php echo Visibility_Privacy::disclosure(true); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped piece by piece in Visibility_Privacy. ?>
+          </div>
+
+          <hr style="margin:28px 0" />
+          <div id="visibility-removal" style="font-size:13px;line-height:1.55;color:#3c434a;max-width:46em;margin-bottom:14px">
+            <?php echo Visibility_Privacy::removal_note(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in Visibility_Privacy. ?>
+          </div>
           <form method="post" action="<?php echo esc_url($action_url); ?>" onsubmit="return confirm('<?php echo esc_js(__('Disconnect this site from Visibility?', 'agentic-seo-visibility')); ?>')">
             <?php wp_nonce_field('visibility_disconnect'); ?>
             <input type="hidden" name="action" value="visibility_disconnect" />
-            <p class="description" style="margin-bottom:12px">
-              <?php echo esc_html__('Disconnecting removes the saved token from this site. Your data on Visibility stays intact.', 'agentic-seo-visibility'); ?>
-            </p>
             <button type="submit" class="button button-link-delete"><?php echo esc_html__('Disconnect', 'agentic-seo-visibility'); ?></button>
           </form>
 
@@ -488,6 +493,10 @@ class Visibility_Settings {
             </li>
             <li><?php echo esc_html__('Paste the code below and click Connect.', 'agentic-seo-visibility'); ?></li>
           </ol>
+
+          <div id="visibility-privacy" style="margin-top:16px;padding:12px 14px;background:#f6f7f7;border:1px solid #dcdcde;border-radius:4px;font-size:13px;line-height:1.55;color:#3c434a;max-width:46em">
+            <?php echo Visibility_Privacy::disclosure(false); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped piece by piece in Visibility_Privacy. ?>
+          </div>
 
           <?php if (!Visibility_Client::https_ok()) : ?>
             <div class="notice notice-warning inline"><p><?php echo esc_html__('This site\'s address starts with http://, so it can\'t be paired: the key Visibility uses would travel unencrypted. Switch the site to https:// first. For a local test site, add define(\'VISIBILITY_ALLOW_HTTP\', true); to wp-config.php.', 'agentic-seo-visibility'); ?></p></div>

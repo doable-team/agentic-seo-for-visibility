@@ -124,6 +124,16 @@ All endpoints send `Cache-Control: private, no-store` so page-cache plugins (Lit
 
 ### 2.1.3 (committed, not released yet)
 
+- Privacy (#589, app DECISIONS #525): `includes/class-visibility-privacy.php`. `Visibility_Privacy::disclosure()` is
+  shown on Agentic SEO › Connection before the pairing-code field and while connected (what is shared, why, the
+  policy link https://app.visibility.so/privacy and support@visibility.so); `removal_note()` explains disconnect vs
+  deleting the plugin vs deleting data in Visibility. `suggest_policy_text()` registers suggested text with
+  `wp_add_privacy_policy_content()` on `admin_init` (Settings › Privacy › Policy Guide; the site's own policy page is
+  never edited). Keep the three texts (disclosure, policy text, readme "What data…" / "External services") in step
+  with what `Visibility_Client` sends: pair `{code, siteUrl, siteName, wpVersion, pluginVersion}`, heartbeat
+  `{pluginVersion, paused, pausedBy}`, inbox GET, execution-result `{ok, result, errorMessage}`, disconnect
+  `{pluginVersion}`. Checked by `tests/t-privacy.sh`.
+
 - First page after an update on Apache mod_php with another plugin's output buffer (#569, #738):
   `Visibility_Client::after_response` only buffers the page and sends `Content-Length` + `Connection: close`
   when no plugin-made output buffer is open outside ours (PHP's own `output_buffering` is fine). With one
