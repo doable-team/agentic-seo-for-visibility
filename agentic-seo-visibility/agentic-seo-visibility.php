@@ -84,6 +84,8 @@ add_action('plugins_loaded', function () {
   if (is_admin()) Visibility_Update_Notice::init();
   // #589: suggested text for Settings › Privacy › Policy Guide.
   if (is_admin()) Visibility_Privacy::init();
+  // #591: a deleted WordPress user (wp-admin, WP-CLI or REST) is no longer named in the plugin's settings.
+  add_action('deleted_user', ['Visibility_Privacy', 'forget_user']);
   add_action('visibility_rollback_custom', ['Visibility_Media', 'rollback_custom'], 10, 3);
   add_action('visibility_rollback_custom', ['Visibility_Executor', 'rollback_custom'], 10, 3);
 });

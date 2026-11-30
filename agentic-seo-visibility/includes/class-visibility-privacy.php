@@ -29,6 +29,22 @@ class Visibility_Privacy {
     add_action('admin_init', [__CLASS__, 'suggest_policy_text']);
   }
 
+  // ─── A deleted WordPress user (#591) ──────────────────────────────────
+  //
+  // The plugin holds no personal data about a WordPress user, so it registers no
+  // personal-data exporter or eraser (Tools › Export / Erase Personal Data): it keeps
+  // only user ids in two settings (who connected the site, the default author for new
+  // content) and the version a user dismissed the update notice for (user meta, which
+  // WordPress removes with the user). Its change history stores post snapshots of the
+  // site's own content. When the user who connected the site is deleted, that setting is
+  // cleared. A deleted default author is left as it is: it's only an id, and the settings page
+  // uses it to tell the owner to pick a new default author ("no longer exists").
+
+  public static function forget_user($user_id) {
+    $user_id = (int) $user_id;
+    if ($user_id > 0 && (int) get_option('visibility_paired_by', 0) === $user_id) delete_option('visibility_paired_by');
+  }
+
   // ─── Minimum data (#590) ─────────────────────────────────────────────
   //
   // Routine SEO reads get only what SEO work needs (app DECISIONS #526):
@@ -118,7 +134,7 @@ class Visibility_Privacy {
   public static function removal_note() {
     return '<p style="margin:0 0 6px">' . esc_html__('Disconnect: this site forgets its key and stops talking to Visibility; Visibility drops the site\'s connection to your project. What your project already has (drafts, reports, the record of approved changes) stays in Visibility.', 'agentic-seo-visibility') . '</p>'
       . '<p style="margin:0 0 6px">' . esc_html__('Delete the plugin: removes its key, settings and change history from this site. Disconnect first if you want Visibility to stop listing the site, too.', 'agentic-seo-visibility') . '</p>'
-      . '<p style="margin:0">' . esc_html__('Delete data in Visibility: delete the website (Settings › Website) or your account (Settings › Profile) in Visibility, or write to the address above.', 'agentic-seo-visibility') . '</p>';
+      . '<p style="margin:0">' . esc_html__('Delete data in Visibility: in Visibility, Settings › Integrations › Your WordPress data in Visibility downloads or erases what it keeps from this site (it disconnects the site first); deleting the website (Settings › Website) or your account (Settings › Profile), or writing to the address above, also deletes it.', 'agentic-seo-visibility') . '</p>';
   }
 
   /**
@@ -142,7 +158,7 @@ class Visibility_Privacy {
         $policy, $contact
       ))
       . $p('<strong class="privacy-policy-tutorial">' . esc_html__('For the site owner (not policy text):', 'agentic-seo-visibility') . ' </strong>'
-        . esc_html__('Disconnecting in Agentic SEO › Connection stops all traffic to Visibility and makes the site forget its key; deleting the plugin also removes its settings and change history from this site; data already in Visibility is deleted from Visibility (delete the website or your account there, or write to the address above). On a multisite network each site connects separately and shares only its own content.', 'agentic-seo-visibility'));
+        . esc_html__('Disconnecting in Agentic SEO › Connection stops all traffic to Visibility and makes the site forget its key; it does not delete what Visibility already has. To download or erase what Visibility keeps from this site, use Settings › Integrations › Your WordPress data in Visibility; deleting the website or your account there, or writing to the address above, also deletes it. Deleting the plugin removes its settings and change history from this site. On a multisite network each site connects separately and shares only its own content; disconnecting or erasing one site does not affect the others.', 'agentic-seo-visibility'));
     wp_add_privacy_policy_content(__('Agentic SEO for Visibility', 'agentic-seo-visibility'), wp_kses_post($content));
   }
 }

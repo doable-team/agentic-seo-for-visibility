@@ -124,6 +124,15 @@ All endpoints send `Cache-Control: private, no-store` so page-cache plugins (Lit
 
 ### 2.1.3 (committed, not released yet)
 
+- Data lifecycle (#591, app DECISIONS #527): the plugin holds no personal data about WordPress users, so it registers
+  no `wp_privacy_personal_data_exporters` / `_erasers` (only user ids in `visibility_paired_by` and
+  `visibility_default_author`; `visibility_paired_by` is cleared on `deleted_user`, a deleted default author is kept as an
+  id so the settings page can say "no longer exists"; plus a per-user dismissed-notice version in user meta, which
+  WordPress deletes with the user). The change history (`{prefix}visibility_changes`) holds snapshots of the site's own
+  posts for Undo; it is the site's, kept until the plugin is deleted. Export / erase of what Visibility keeps is in the
+  app (Settings › Integrations › Your WordPress data in Visibility). Uninstall (local) is separate: `uninstall.php`
+  removes options, transients, the change table and cron, on every site of a network; post SEO fields stay unless
+  `VISIBILITY_UNINSTALL_DELETE_POST_META`. Checked by `tests/t-lifecycle.sh`.
 - Minimum data (#590, app DECISIONS #526): `Visibility_Privacy` `meta_value()` / `field_value()` / `scrub()`.
   `GET /posts/{id}` without `include` no longer lists post meta; `include=meta` keeps every key but sends a value only
   when `writable` (the owner lets agents change it; `withheld: true` otherwise, personal keys/values say so); a custom

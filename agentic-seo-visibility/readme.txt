@@ -91,11 +91,15 @@ When you connect: the pairing code, your site's address and name, and the WordPr
 
 = What is the difference between disconnecting, deleting the plugin and deleting my data in Visibility? =
 
-**Disconnect** (Agentic SEO → Connection, or in Visibility): the site forgets its key and stops talking to Visibility, and Visibility drops the site's connection to your project; anything still waiting for approval for this site is withdrawn. What your project already has (drafts, reports, the record of approved changes) stays in Visibility. **Deleting the plugin** removes its key, settings and change history from your site (see "How do I uninstall the plugin?"); disconnect first if you also want Visibility to stop listing the site. **Deleting data in Visibility**: delete the website (Settings › Website) or your account (Settings › Profile) in Visibility, or write to support@visibility.so.
+**Disconnect** (Agentic SEO → Connection, or in Visibility): the site forgets its key and stops talking to Visibility, and Visibility drops the site's connection to your project; anything still waiting for approval for this site is withdrawn and queued work for it stops. What your project already has (drafts, reports, the record of approved changes) stays in Visibility. If the site can't be reached when you disconnect in Visibility, disconnect it here too. **Deleting the plugin** removes its key, settings and change history from your site (see "How do I uninstall the plugin?"); disconnect first if you also want Visibility to stop listing the site. **Downloading or erasing data in Visibility**: in Visibility, Settings › Integrations › "Your WordPress data in Visibility" downloads a copy of what it keeps from this site (the connection, the changes it proposed or made with their before → after, their Activity, and what the agents read) or erases it (it disconnects the site first; a second request is safe and says nothing is left). Deleting the website (Settings › Website) or your account (Settings › Profile) in Visibility, or writing to support@visibility.so, also deletes it. Your site's own content and the SEO changes already made on it stay on your site.
 
 = Does it work on a multisite network? =
 
-Yes. Each site of the network connects on its own with its own pairing code and key, and only shares its own content. Disconnecting one site doesn't affect the others; deleting the plugin from the network removes its settings from every site.
+Yes. Each site of the network connects on its own with its own pairing code and key, and only shares its own content. Disconnecting one site, or erasing its data in Visibility, doesn't affect the others; deleting the plugin from the network removes its settings from every site.
+
+= Does the plugin add personal data exporters or erasers? =
+
+No, because it holds no personal data about your WordPress users: only user ids in two settings (who connected the site and the default author for new content) and, per user, which update notice they dismissed. Its change history stores copies of your own posts as they were, for Undo. When the WordPress user who connected the site is deleted, the plugin stops naming them (a deleted default author is shown on the plugin's page so you can pick another). Data Visibility keeps on its servers is exported or erased in Visibility (see above).
 
 = How do I uninstall the plugin? =
 
@@ -134,6 +138,11 @@ Suggested text for your own privacy policy is in Settings → Privacy → Policy
 == Changelog ==
 
 = 2.1.3 =
+* **Your data in Visibility.** The plugin's page and the suggested privacy
+  text now say where to download or erase what Visibility keeps from this site
+  (in Visibility, Settings › Integrations), and that disconnecting alone keeps
+  it. When the WordPress user who connected the site is deleted, the plugin
+  stops naming them.
 * **Only what each job needs.** When Visibility reads a page, other post
   settings are listed by name and their values are only shared when you let
   agents change them; anything that looks like personal data (an email, phone
