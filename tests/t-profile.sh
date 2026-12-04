@@ -20,7 +20,8 @@ check "$(echo "$R" | jget "str([b for b in d['blocks']['used'] if b['name']=='co
 check "$(echo "$R" | jget "'<blockquote' in [b for b in d['blocks']['used'] if b['name']=='core/quote'][0]['sample']")" "True" "sample markup from a real post"
 check "$(echo "$R" | jget "any(t['id']==$C for x in d['taxonomies'] if x['name']=='category' for t in x['terms'])")" "True" "categories listed"
 check "$(echo "$R" | jget "any(x['name']=='post_tag' for x in d['taxonomies'])")" "True" "tags listed"
-check "$(echo "$R" | jget "str([m['sample'] for m in d['postMeta'] if m['key']=='reading_time'])")" "['4 min']" "a public meta key with its sample"
+# #590 (4 Dec): a key agents may not change is listed by name, without a sample of its value.
+check "$(echo "$R" | jget "str([m['sample'] for m in d['postMeta'] if m['key']=='reading_time'])")" "[None]" "a public meta key, listed without a sample (#590)"
 check "$(echo "$R" | jget "any(m['key'].startswith('_') or 'api_key' in m['key'] for m in d['postMeta'])")" "False" "no private or secret-looking meta keys"
 check "$(echo "$R" | jget "sorted(d['options'].keys())==sorted(['permalink_structure','show_on_front','page_on_front','page_for_posts','default_category','blogname','blogdescription','timezone_string','posts_per_page','WPLANG'])")" "True" "only allowlisted options"
 check "$(echo "$R" | jget "'Unpublished draft text' in json.dumps(d) if False else 'Unpublished draft text' in str(d)")" "False" "no draft text"

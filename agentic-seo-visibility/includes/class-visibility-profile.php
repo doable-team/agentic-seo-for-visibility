@@ -143,18 +143,25 @@ class Visibility_Profile {
     return $out;
   }
 
-  /** Meta keys seen on recent posts and pages: never private (_) keys or secret-looking names; short scalar samples. */
+  /** Meta keys seen on recent posts and pages: never private (_) keys or secret-looking names; short samples only for allowed / SEO / registered keys (#590). */
   private static function post_meta(array $posts) {
     $keys = [];
     foreach ($posts as $post) {
       foreach (get_post_meta($post->ID) as $key => $values) {
         if ($key === '' || $key[0] === '_' || Visibility_Meta::excluded($key)) continue;
-        if (!isset($keys[$key])) $keys[$key] = ['key' => $key, 'posts' => 0, 'types' => [], 'sample' => null];
+        if (!isset($keys[$key])) {
+          $reg = Visibility_Meta::registered($key, $post->post_type);
+          $keys[$key] = ['key' => $key, 'posts' => 0, 'types' => [], 'sample' => null, 'showInRest' => $reg ? !empty($reg['show_in_rest']) : false];
+        }
         $keys[$key]['posts']++;
         $keys[$key]['types'][$post->post_type] = true;
         $v = isset($values[0]) ? maybe_unserialize($values[0]) : null;
-        // #590: no sample for a key or value that looks like personal data.
-        if ($keys[$key]['sample'] === null && is_scalar($v) && (string) $v !== '' && !Visibility_Privacy::personal_key($key) && !Visibility_Privacy::looks_personal($v)) $keys[$key]['sample'] = mb_substr((string) $v, 0, 100);
+        // #590 (tightened after the 4 Dec re-test): a sample only for a key the owner lets agents change, a known SEO
+        // key or a key registered for the editor (show_in_rest). Every other key is listed by name only, whatever its
+        // value holds: a list of personal words can never be complete. A sample that is kept is scrubbed too.
+        if ($keys[$key]['sample'] === null && is_scalar($v) && (string) $v !== '' && Visibility_Privacy::sample_allowed($key, $keys[$key]['showInRest'])) {
+          $keys[$key]['sample'] = Visibility_Privacy::scrub(mb_substr((string) $v, 0, 100));
+        }
       }
     }
     uasort($keys, function ($a, $b) { return $b['posts'] - $a['posts']; });

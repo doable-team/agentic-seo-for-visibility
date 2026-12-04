@@ -7,7 +7,9 @@
 #  - include=meta names every setting, but a value only for a key the owner lets
 #    agents change; personal ones say so;
 #  - a registered field that holds personal data is withheld, page content kept;
-#  - GET /profile drops personal samples;
+#  - GET /profile keeps a sample only for a key agents may change, an SEO key or a
+#    registered (show_in_rest) key; every other key, including the 4 Dec re-test's
+#    internal_notes / crm_ref / ipv6_seen / visitor_name, is listed without one;
 #  - the media library's own read (GET /media?id=) still has every field;
 #  - an allowed targeted edit (meta.update) still reads its value, applies, and
 #    rolls back.
@@ -38,6 +40,11 @@ W post meta update "$P" contact_email "$EMAIL" >/dev/null
 W post meta update "$P" lead_notes "Call back on $PHONE" >/dev/null
 W post meta update "$P" last_editor_ip "$IP" >/dev/null
 W post meta update "$P" reading_time "4 min" >/dev/null
+# #590, the 4 Dec re-test: values no word list catches.
+W post meta update "$P" internal_notes "Call 555-123-4567 re refund; lives at 12 Baker Street" >/dev/null
+W post meta update "$P" crm_ref "CUST-77" >/dev/null
+W post meta update "$P" ipv6_seen "2001:db8::1" >/dev/null
+W post meta update "$P" visitor_name "John Smith" >/dev/null
 M=$(W post create --post_type=attachment --post_status=inherit --post_mime_type=image/png --post_title="T590 chart" --post_content="Taken by Jane, $EMAIL" --post_parent="$P" --porcelain | tr -d '\r' | tail -1)
 W post meta update "$M" _wp_attachment_image_alt "A chart" >/dev/null
 W post meta update "$M" _visibility_source_url "https://private.example/raw/a.png" >/dev/null
@@ -45,7 +52,7 @@ W post meta update "$P" _thumbnail_id "$M" >/dev/null
 # Owner controls: agents may change hero_subtitle only.
 W option update visibility_controls '{"actions":["create_drafts","edit_content","edit_meta","edit_fields"],"postTypes":["post","page"],"lockedPostIds":[],"fieldAllowlist":["meta:hero_subtitle"],"anyPostMeta":false}' --format=json >/dev/null
 
-leak() { python3 -c "import sys; s=sys.stdin.read(); print([x for x in sys.argv[1:] if x in s])" "$EMAIL" "$PHONE" "$IP" "private.example"; }
+leak() { python3 -c "import sys; s=sys.stdin.read(); print([x for x in sys.argv[1:] if x in s])" "$EMAIL" "$PHONE" "$IP" "private.example" "555-123-4567" "Baker Street" "CUST-77" "2001:db8::1" "John Smith"; }
 
 # 1. Default read: no meta list, slim featured image.
 D=$(call GET "/posts/$P")
@@ -66,8 +73,11 @@ check "$(echo "$F" | leak)" "[]" "include=meta: no personal data"
 # 3. Profile: personal samples dropped.
 W transient delete visibility_site_profile >/dev/null 2>&1
 R=$(call GET /profile)
-check "$(echo "$R" | jget "list(m['sample'] for m in d['postMeta'] if m['key']=='reading_time')")" "['4 min']" "profile: a plain sample is kept"
+samp() { echo "$R" | jget "list(m['sample'] for m in d['postMeta'] if m['key']=='$1')"; }
+check "$(samp hero_subtitle)" "['Old subtitle']" "profile: the allowed key keeps its sample"
+check "$(samp reading_time)" "[None]" "profile: a key agents may not change is listed without a sample"
 check "$(echo "$R" | jget "list(m['sample'] for m in d['postMeta'] if m['key'] in ('contact_email','lead_notes','last_editor_ip'))")" "[None, None, None]" "profile: personal samples dropped"
+check "$(echo "$R" | jget "sorted((m['key'], m['sample']) for m in d['postMeta'] if m['key'] in ('internal_notes','crm_ref','ipv6_seen','visitor_name'))")" "[('crm_ref', None), ('internal_notes', None), ('ipv6_seen', None), ('visitor_name', None)]" "profile: the 4 Dec re-test keys are named, without samples"
 check "$(echo "$R" | leak)" "[]" "profile: no personal data"
 
 # 4. The media library's own read still has every field (the alt-text job uses it).
