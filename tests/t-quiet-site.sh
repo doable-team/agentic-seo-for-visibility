@@ -67,5 +67,38 @@ $WP $S cron event run visibility_pull_approved_requests >/dev/null 2>&1
 check "$($WP $S eval 'global $wpdb; echo count(array_filter(array_map("maybe_unserialize", $wpdb->get_col("SELECT option_value FROM {$wpdb->options} WHERE option_name LIKE \"visibility_req_%\"")), function ($r) { return empty($r["reported"]); }));')" "0" "the next tick reports the rest"
 for o in $($WP $S option list --search='visibility_req_*' --field=option_name); do $WP $S option delete "$o" >/dev/null; done
 
+# 5. #923: with PHP output compression on, the answer can't be sent early, so a late catch-up must not run inside
+#    Visibility's request: it is answered at once and no approved row is run in it; the catch-up marker isn't set, so
+#    the next request that can finish early (compression off) still catches up.
+cat > /tmp/vis-zlib.php <<'PHP'
+<?php
+// Test only (#923): output compression on for every request, as some shared hosts set it.
+@ini_set('zlib.output_compression', '1');
+PHP
+$CTR cp /tmp/vis-zlib.php ${CPFX}$S:/var/www/html/wp-content/mu-plugins/vis-zlib.php
+T3="Zlib late $RANDOM"
+python3 - "$STATE" "$S" "$T3" <<'PY'
+import json,sys; s,site,t=sys.argv[1:]
+json.dump({"delay":2,"inbox":[{"id":"zlib-%d-%s"%(i,t.split()[-1]),"siteId":"test-site-"+site,"status":"approved","actionType":"post.create_draft","actionPayload":{"title":"%s %d"%(t,i),"content":"<p>x</p>"}} for i in range(3)]},open(s,"w"))
+PY
+$WP $S option update visibility_last_tick '{"at":1000,"via":"web"}' --format=json >/dev/null
+$WP $S transient delete visibility_catch_up >/dev/null 2>&1
+check "$(curl -s -D - -o /dev/null -H 'Accept-Encoding: gzip' -H "Authorization: Bearer vis-test-token-$S" "http://localhost:$((PORT_BASE+S))/wp-json/visibility/v1/health" | grep -ci '^content-encoding: gzip')" "1" "#923: compression is on (the answer is gzip)"
+$WP $S option update visibility_last_tick '{"at":1000,"via":"web"}' --format=json >/dev/null
+$WP $S transient delete visibility_catch_up >/dev/null 2>&1
+T=$(curl -s -o /dev/null -w '%{time_total}' -H 'Accept-Encoding: gzip' -H "Authorization: Bearer vis-test-token-$S" "http://localhost:$((PORT_BASE+S))/wp-json/visibility/v1/health")
+python3 -c "import sys; sys.exit(0 if float('$T') < 1.0 else 1)" && ok "#923: compression on, late tick: Visibility's request answered in ${T}s" || bad "#923: request waited ${T}s"
+sleep 3
+check "$($WP $S post list --post_type=post --post_status=any --s="$T3" --format=count)" "0" "#923: no approved row was run inside that request"
+check "$($WP $S transient get visibility_catch_up 2>/dev/null | tr -d '\r')" "" "#923: catch-up marker not set, so the next request can still catch up"
+$CTR exec ${CPFX}$S rm -f /var/www/html/wp-content/mu-plugins/vis-zlib.php
+T=$(curl -s -o /dev/null -w '%{time_total}' -H "Authorization: Bearer vis-test-token-$S" "http://localhost:$((PORT_BASE+S))/wp-json/visibility/v1/health")
+python3 -c "import sys; sys.exit(0 if float('$T') < 1.0 else 1)" && ok "#923: compression off again: answered in ${T}s" || bad "#923: request waited ${T}s"
+for i in $(seq 1 20); do [ "$($WP $S post list --post_type=post --post_status=any --s="$T3" --format=count)" = 3 ] && break; sleep 1; done
+check "$($WP $S post list --post_type=post --post_status=any --s="$T3" --format=count)" "3" "#923: the next request that can finish early ran the 3 approved rows after its answer"
+for id in $($WP $S post list --post_type=post --post_status=any --s="$T3" --field=ID); do $WP $S post delete $id --force >/dev/null; done
+for o in $($WP $S option list --search='visibility_req_*' --field=option_name); do $WP $S option delete "$o" >/dev/null; done
+echo '{"inbox":[]}' > "$STATE"
+
 $WP $S config delete DISABLE_WP_CRON >/dev/null
 summary

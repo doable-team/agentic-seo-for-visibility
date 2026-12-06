@@ -113,6 +113,10 @@ class Visibility_Requests {
     $done = true;
     $t = self::last_tick();
     if ($t && time() - (int) $t['at'] < self::LATE_AFTER) return;
+    // #923: when this request can't send its answer early (PHP output compression on, an outer buffer that can't be
+    // closed), the tick would run before the answer and keep the caller waiting (8-15 s seen). Leave it to WP-Cron or
+    // the next request that can finish early; the catch-up marker isn't set, so that one still tries.
+    if (!Visibility_Client::finishes_early()) return;
     // One catch-up at a time across processes.
     if (get_transient('visibility_catch_up')) return;
     set_transient('visibility_catch_up', 1, 2 * MINUTE_IN_SECONDS);
