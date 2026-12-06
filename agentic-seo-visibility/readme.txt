@@ -138,6 +138,11 @@ Suggested text for your own privacy policy is in Settings → Privacy → Policy
 == Changelog ==
 
 = 2.1.3 =
+* **Block checks after saving.** The check now reports a code block whose
+  <code> has a class (such as language-js), and table blocks with align="…" on
+  a cell, rows outside <tbody>, or a <caption>, which the block editor marks
+  invalid. A quote written as <blockquote><p>…</p></blockquote>, which the
+  editor still accepts, is no longer reported.
 * **Your data in Visibility.** The plugin's page and the suggested privacy
   text now say where to download or erase what Visibility keeps from this site
   (in Visibility, Settings › Integrations), and that disconnecting alone keeps

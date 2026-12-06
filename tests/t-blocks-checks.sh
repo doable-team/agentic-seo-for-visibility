@@ -126,6 +126,42 @@ E=$(editor $B1 $B2 $B3 $B4 $G1)
 # WordPress before 6.2 has no inner blocks in quotes and lists, so the "good" forms are newer than its editor.
 if [ "$($WP $S eval 'echo version_compare(get_bloginfo("version"), "6.2", ">=") ? 1 : 0;')" = 1 ]; then GOOD=False; else GOOD=True; fi
 check "$(echo "$E" | python3 -c "import sys,json; print([bool(json.loads(l)['invalid']) for l in sys.stdin])")" "[True, True, True, True, $GOOD]" "editor (control) agrees: four invalid, the good forms valid (WordPress 6.2+)"
+# #916: code with a language class, an aligned cell, a table without <tbody>, a <caption>; #917: the <blockquote><p>
+# quote the editor still accepts (migrated silently). Each bad form is reported and invalid in the editor; the good forms
+# (what core's save() writes, which the app now builds) are not reported and valid.
+C1=$(post "code with language class" '<!-- wp:code -->
+<pre class="wp-block-code"><code class="language-js">const a = 1;</code></pre>
+<!-- /wp:code -->')
+C2=$(post "table cell align" '<!-- wp:table -->
+<figure class="wp-block-table"><table><thead><tr><th align="left">A</th></tr></thead><tbody><tr><td align="left">1</td></tr></tbody></table></figure>
+<!-- /wp:table -->')
+C3=$(post "table without tbody" '<!-- wp:table -->
+<figure class="wp-block-table"><table><tr><th>Plan</th></tr><tr><td>Pro</td></tr></table></figure>
+<!-- /wp:table -->')
+C4=$(post "table with caption" '<!-- wp:table -->
+<figure class="wp-block-table"><table><caption>Prices</caption><thead><tr><th>Plan</th></tr></thead><tbody><tr><td>Pro</td></tr></tbody></table></figure>
+<!-- /wp:table -->')
+G3=$(post "code and tables as core saves them" '<!-- wp:code -->
+<pre class="wp-block-code"><code>const a = 1;</code></pre>
+<!-- /wp:code -->
+
+<!-- wp:table {"hasFixedLayout":true} -->
+<figure class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th class="has-text-align-left" data-align="left">A</th></tr></thead><tbody><tr><td class="has-text-align-left" data-align="left">1</td></tr></tbody></table><figcaption class="wp-element-caption">Prices</figcaption></figure>
+<!-- /wp:table -->')
+G4=$(post "quote, deprecated p form" '<!-- wp:quote -->
+<blockquote class="wp-block-quote"><p>Quality beats quantity.</p><cite>Ann</cite></blockquote>
+<!-- /wp:quote -->')
+for p in "$C1 core/code" "$C2 core/table" "$C3 core/table" "$C4 core/table"; do set -- $p
+  check "$(sum $1)" "['block_attrs']" "#916: $2 the editor rebuilds differently: reported"
+done
+check "$(api $S GET "/posts/$C1?include=blocks" | jget "'class=\"language-js\"' in d['blockSummary']['problems'][0]['detail']")" "True" "#916: the code block's reason names the class"
+check "$(sum $G3)" "[]" "#916: code and table as core saves them: nothing reported"
+check "$(sum $G4)" "[]" "#917: a <blockquote><p> quote (older form the editor migrates): nothing reported"
+E=$(editor $C1 $C2 $C3 $C4 $G3 $G4)
+# The table's figcaption class (wp-element-caption) is WordPress 6.3+, so on an older editor the good table form is newer than it.
+if [ "$($WP $S eval 'echo version_compare(get_bloginfo("version"), "6.3", ">=") ? 1 : 0;')" = 1 ]; then GOOD3=False; else GOOD3=True; fi
+check "$(echo "$E" | python3 -c "import sys,json; print([bool(json.loads(l)['invalid']) for l in sys.stdin])")" "[True, True, True, True, $GOOD3, False]" "#916/#917: editor (control) agrees: four invalid, the good forms (WordPress 6.3+) and the <blockquote><p> quote valid"
+for p in $C1 $C2 $C3 $C4 $G3 $G4; do $WP $S post delete $p --force >/dev/null; done
 for p in $B1 $B2 $B3 $B4 $B5 $B6 $G1 $G2; do $WP $S post delete $p --force >/dev/null; done
 $WP $S post delete $MID --force >/dev/null
 

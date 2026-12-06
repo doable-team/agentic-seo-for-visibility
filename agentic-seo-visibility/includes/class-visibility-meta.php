@@ -493,10 +493,23 @@ class Visibility_Meta {
         if (preg_match('/^\s*<ol\b/i', $own) && empty($a['ordered'])) return 'the list is numbered (<ol>) but the block has no "ordered":true';
         return null;
       case 'core/quote':
-        if (empty($b['innerBlocks']) && trim(wp_strip_all_tags(preg_replace('#<cite\b.*?</cite>#is', '', $own))) !== '') return 'the quote\'s text sits directly in <blockquote> instead of in paragraph blocks inside it';
+        // #917: text straight in <blockquote> is invalid; <blockquote><p>…</p></blockquote> is the older form the editor
+        // still accepts and migrates silently, so only bare text outside any <p> is reported.
+        if (empty($b['innerBlocks'])) {
+          $rest = preg_replace(['#<cite\b.*?</cite>#is', '#<p\b[^>]*>.*?</p>#is'], '', $own);
+          if (trim(wp_strip_all_tags($rest)) !== '') return 'the quote\'s text sits directly in <blockquote> instead of in paragraph blocks inside it';
+        }
         return null;
       case 'core/code':
         if (!preg_match('#<pre\b[^>]*>\s*<code\b#i', $own)) return 'a code block needs <pre><code>…</code></pre> (use core/preformatted for <pre> alone)';
+        // #916: core/code saves <code> with no attributes (a language class such as language-js makes it invalid).
+        if (preg_match('#<code\s+[^>]*\S[^>]*>#i', $own)) return 'the <code> inside a code block has attributes (for example class="language-js"); the block saves a plain <code>';
+        return null;
+      case 'core/table':
+        // #916: what core/table's save() writes.
+        if (preg_match('#<t[dh]\b[^>]*\salign\s*=#i', $own)) return 'a table cell uses align="…"; the block saves alignment as class="has-text-align-…" data-align="…"';
+        if (preg_match('#<caption\b#i', $own)) return 'the table has a <caption>; the block saves its caption as <figcaption class="wp-element-caption"> after the table';
+        if (preg_match('#<table\b[^>]*>\s*<tr\b#i', $own) || (preg_match('#<tr\b#i', $own) && !preg_match('#<(tbody|thead|tfoot)\b#i', $own))) return 'the table\'s rows are not inside <tbody> (or <thead>); the block saves them there';
         return null;
       case 'core/heading':
         // #567: the editor rebuilds <h{level}> from "level" (2 when it is missing) and compares the tag.

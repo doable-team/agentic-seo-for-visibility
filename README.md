@@ -114,7 +114,7 @@ since 2.1.2, `problems: [{block, path, kind, detail}]` for what the block editor
 | `head_tag` | a page-head tag (`title`, `head`, `html`, `body`, `base`, `meta`, `link`) is in a block's text (`meta`/`link` are allowed in Custom HTML, Classic and shortcode blocks) | 2.1.2 |
 | `unbalanced` | a block's HTML has a tag that never closes or closes out of order | 2.1.2 |
 | `faq_mismatch` | a FAQ block's attributes and HTML disagree (`Visibility_FAQ::mismatch`) | 2.1.2 |
-| `block_attrs` | a core block's HTML says something its attributes don't (`core_mismatch`): an image's `wp-image-N` without `"id":N`; a list's `<ol>` / `start` / `reversed` missing from its attributes; a quote's text directly in `<blockquote>`; a code block without `<pre><code>`; a heading whose `<hN>` isn't its `level` (2 when missing) | 2.1.2; heading 2.1.3 |
+| `block_attrs` | a core block's HTML says something its attributes don't (`core_mismatch`): an image's `wp-image-N` without `"id":N`; a list's `<ol>` / `start` / `reversed` missing from its attributes; a quote's text directly in `<blockquote>`; a code block without `<pre><code>`; a heading whose `<hN>` isn't its `level` (2 when missing) | 2.1.2; heading 2.1.3 #916: a core/code `<code>` with attributes (a `language-*` class); a core/table cell with `align=`, rows outside `<tbody>`/`<thead>`, or a `<caption>` (the block saves `<figcaption class="wp-element-caption">`). #917: a `<blockquote><p>…</p></blockquote>` quote (the older form the editor migrates) is not reported. |
 
 Checked end to end, each against the real block editor, by `tests/t-blocks-checks.sh` (and `t-faq-blocks.sh`).
 
