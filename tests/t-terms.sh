@@ -43,6 +43,21 @@ action $S post.update_terms "{\"postId\":$P,\"taxonomy\":\"post_tag\",\"add\":[$
 R=$(action $S change.rollback "{\"changeId\":$TC2}")
 check "$(echo "$R" | jget "d.get('errorCode')")" "conflict" "undo refused while a post uses the new tag"
 
+# #920: a description in basic HTML (what the app sends after converting markdown) is stored as sent on term.create and
+# term.update; a script is still removed. Undo of term.update puts the old description back.
+D='<h2>About</h2><p>Guides on <strong>SEO</strong> and <a href="https://example.com">links</a>.</p><ul><li>one</li><li>two</li></ul>'
+DJ=$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$D")
+R=$(action $S term.create "{\"taxonomy\":\"category\",\"name\":\"Desc $RANDOM\",\"description\":$DJ}")
+T3=$(echo "$R" | jget "d['result']['termId']")
+check "$($WP $S term get category $T3 --field=description | tr -d '\r')" "$D" "#920: term.create keeps the description's HTML (headings, bold, links, lists)"
+R=$(action $S term.create "{\"taxonomy\":\"category\",\"name\":\"Desc js $RANDOM\",\"description\":\"<p>ok</p><script>alert(1)</script>\"}")
+T4=$(echo "$R" | jget "d['result']['termId']")
+check "$($WP $S term get category $T4 --field=description | tr -d '\r')" "<p>ok</p>alert(1)" "#920: term.create still removes a script"
+$WP $S term update category $A --description="Old text" >/dev/null
+R=$(action $S term.update "{\"termId\":$A,\"taxonomy\":\"category\",\"fields\":{\"description\":$DJ}}")
+check "$($WP $S term get category $A --field=description | tr -d '\r')" "$D" "#920: term.update keeps the same HTML"
+$WP $S term delete category $T3 >/dev/null; $WP $S term delete category $T4 >/dev/null
+
 # Owner controls.
 api $S POST /events/site-config-changed "{\"controls\":{\"actions\":[\"create_drafts\"],\"postTypes\":[\"post\",\"page\"],\"lockedPostIds\":[],\"fieldAllowlist\":[]}}" >/dev/null
 R=$(action $S post.update_terms "{\"postId\":$P,\"taxonomy\":\"category\",\"add\":[$A]}")

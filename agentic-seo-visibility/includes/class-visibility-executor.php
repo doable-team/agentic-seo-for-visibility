@@ -887,7 +887,9 @@ class Visibility_Executor {
     if ($name === '') return self::fail('invalid', 'name required');
     $args = [];
     if (!empty($payload['slug']))        $args['slug'] = sanitize_title((string) $payload['slug']);
-    if (!empty($payload['description'])) $args['description'] = sanitize_textarea_field((string) $payload['description']);
+    // #920: basic HTML is kept, as on term.update and in WordPress's own term editor (wp_kses_post, then saved with the
+    // default pre_term_description kses filter lifted, as update_term does), so the site stores what was approved.
+    if (!empty($payload['description'])) $args['description'] = wp_kses_post((string) $payload['description']);
     if (!empty($payload['parentId'])) {
       if (!is_taxonomy_hierarchical($tax)) return self::fail('invalid', sprintf('%s has no parents.', $tax));
       $parent = get_term((int) $payload['parentId'], $tax);
@@ -896,7 +898,13 @@ class Visibility_Executor {
     }
     $existing = term_exists($name, $tax, isset($args['parent']) ? $args['parent'] : null);
     if ($existing) return self::fail('exists', sprintf('A %s named "%s" already exists (id %d). Use it instead.', $tax === 'post_tag' ? 'tag' : 'category', $name, (int) $existing['term_id']));
-    $term = wp_insert_term($name, $tax, $args);
+    $had_kses = isset($args['description']) && has_filter('pre_term_description', 'wp_filter_kses') !== false;
+    if ($had_kses) remove_filter('pre_term_description', 'wp_filter_kses');
+    try {
+      $term = wp_insert_term($name, $tax, $args);
+    } finally {
+      if ($had_kses) add_filter('pre_term_description', 'wp_filter_kses');
+    }
     if (is_wp_error($term)) return self::fail('invalid', $term->get_error_message());
     $id = (int) $term['term_id'];
     $t = get_term($id, $tax);
