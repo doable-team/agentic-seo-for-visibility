@@ -92,4 +92,28 @@ R=$(action $S media.bulk_alt "{\"items\":[{\"mediaId\":$FIRST,\"altText\":\"Lock
 check "$(echo "$R" | jget "(next(u for u in d['result']['updated'])['blocksUpdated'], next(u for u in d['result']['updated']).get('postsSkipped'))")" "(1, [$CP])" "locked page skipped, the other page updated"
 check "$($WP $S post get $CP --field=post_content | grep -c 'Locked page')" "0" "locked page untouched"
 api $S POST /events/site-config-changed '{"controls":null}' >/dev/null
+
+# #922: an edit_parts that lands while bulk_alt runs is never silently lost: it either stays on the page (bulk_alt
+# rewrites the page from its content under the page lock) or gets a conflict. Several delays, as in the issue.
+LOST=0; KEPT=0; CONFL=0
+for d in 0.05 0.15 0.3 0.45 0.6 0.8; do
+  $WP $S eval 'foreach (explode(",", "'"$IDS"'") as $i) update_post_meta((int)$i, "_wp_attachment_image_alt", "");' >/dev/null
+  RP=$(api $S POST /posts "{\"title\":\"Bulk race $N\",\"status\":\"draft\",\"content\":\"<!-- wp:image {\\\"id\\\":$FIRST} -->\\n<figure class=\\\"wp-block-image\\\"><img src=\\\"$BASE/wp-content/uploads/x.png\\\" alt=\\\"\\\" class=\\\"wp-image-$FIRST\\\"/></figure>\\n<!-- /wp:image -->\\n\\n<!-- wp:paragraph -->\\n<p>orig</p>\\n<!-- /wp:paragraph -->\"}" | jget "['id']")
+  M=$(api $S GET "/posts/$RP" | jget "['modifiedGmt']")
+  PATHP=$(api $S GET "/posts/$RP?include=blocks" | jget "next(b['path'] for b in d['blocks'] if b.get('blockName')=='core/paragraph')")
+  RITEMS=$(python3 -c "import json;print(json.dumps([{'mediaId':int(i),'altText':'Race %s'%i} for i in '$IDS'.split(',')]))")
+  action $S media.bulk_alt "{\"items\":$RITEMS}" > /tmp/t922b & PB=$!
+  sleep $d
+  action $S post.edit_parts "{\"postId\":$RP,\"modifiedGmt\":\"$M\",\"edits\":[{\"target\":{\"path\":\"$PATHP\"},\"op\":\"replace_text\",\"find\":\"orig\",\"text\":\"EDITED\"}]}" > /tmp/t922e
+  wait $PB
+  EOK=$(jget "d['ok']" < /tmp/t922e); C=$($WP $S post get $RP --field=post_content)
+  HAS_EDIT=$(echo "$C" | grep -c 'EDITED'); HAS_ALT=$(echo "$C" | grep -c "alt=\"Race $FIRST\"")
+  if [ "$EOK" = "True" ] && [ "$HAS_EDIT" = "0" ]; then LOST=$((LOST+1)); fi
+  if [ "$EOK" = "True" ] && [ "$HAS_EDIT" = "1" ]; then KEPT=$((KEPT+1)); fi
+  if [ "$EOK" != "True" ] && grep -q '"errorCode":"conflict"' /tmp/t922e; then CONFL=$((CONFL+1)); fi
+  [ "$(jget "d['ok']" < /tmp/t922b)" = "True" ] && [ "$HAS_ALT" = "1" ] || echo "  (delay $d: bulk alt on the page: $HAS_ALT)"
+  $WP $S post delete $RP --force >/dev/null
+done
+check "$LOST" "0" "#922: an edit_parts racing bulk_alt is never lost (kept $KEPT, conflict $CONFL, of 6)"
+check "$((KEPT+CONFL))" "6" "#922: every racing edit either stayed on the page or got a conflict"
 summary

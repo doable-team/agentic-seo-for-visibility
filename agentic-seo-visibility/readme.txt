@@ -138,6 +138,13 @@ Suggested text for your own privacy policy is in Settings → Privacy → Policy
 == Changelog ==
 
 = 2.1.3 =
+* **Category and tag descriptions keep their formatting.** A description sent
+  with a new category or tag keeps basic HTML (headings, bold, links, lists),
+  the same as when an existing one is changed.
+* **Bulk alt text and page edits at the same time.** Updating the alt text of
+  many images now rewrites each page under the same page lock as other edits,
+  from the page as it is at that moment, so an edit made meanwhile is never
+  lost.
 * **Block checks after saving.** The check now reports a code block whose
   <code> has a class (such as language-js), and table blocks with align="…" on
   a cell, rows outside <tbody>, or a <caption>, which the block editor marks

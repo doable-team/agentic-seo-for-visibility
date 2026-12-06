@@ -245,6 +245,7 @@ class Visibility_Media {
     $before_state = ['media' => [], 'posts' => []];
     $after_state = ['media' => [], 'posts' => []];
     $touched_posts = [];
+    $alt_edits = [];
     foreach (array_values($items) as $i => $it) {
       $id = is_array($it) ? (int) ($it['mediaId'] ?? 0) : 0;
       $p = $id ? get_post($id) : null;
@@ -264,7 +265,7 @@ class Visibility_Media {
       $after = ['altText' => (string) get_post_meta($id, '_wp_attachment_image_alt', true), 'title' => $p->post_title, 'caption' => $p->post_excerpt];
       $before_state['media'][$id] = $before;
       $after_state['media'][$id] = $after;
-      // The same image inside posts and pages.
+      // The same image inside posts and pages: which pages show it (they're rewritten below, each under its lock).
       $blocks = 0; $skipped = [];
       if ($alt !== '') {
         foreach (self::content_posts($id) as $pid) {
@@ -272,8 +273,8 @@ class Visibility_Media {
           $content = isset($after_state['posts'][$pid]) ? $after_state['posts'][$pid] : (string) get_post_field('post_content', $pid, 'raw');
           list($new, $n) = self::set_alt_in_content($content, $id, $before['altText'], $alt);
           if (!$n) continue;
-          if (!isset($before_state['posts'][$pid])) $before_state['posts'][$pid] = $content;
           $after_state['posts'][$pid] = $new;
+          $alt_edits[$pid][] = [$id, $before['altText'], $alt];
           $touched_posts[$pid] = true;
           $blocks++;
         }
@@ -282,9 +283,23 @@ class Visibility_Media {
       if ($skipped) $row['postsSkipped'] = $skipped;
       $updated[] = $row;
     }
+    // #922: each page is rewritten under its per-post lock (#568), from its content as it is NOW (read under the lock),
+    // with this batch's alt changes applied to it. An edit that landed while the batch ran is kept; one that comes
+    // while the page is being written waits for the lock. A page whose lock can't be taken is skipped and reported.
+    $locked_out = [];
     foreach (array_keys($touched_posts) as $pid) {
-      Visibility_Content::save(['ID' => $pid, 'post_content' => $after_state['posts'][$pid]]);
-      $after_state['posts'][$pid] = (string) get_post_field('post_content', $pid, 'raw');
+      if (!Visibility_Content::lock($pid)) { $locked_out[] = (int) $pid; unset($touched_posts[$pid], $after_state['posts'][$pid]); continue; }
+      try {
+        $content = (string) get_post_field('post_content', $pid, 'raw');
+        $new = $content;
+        foreach ($alt_edits[$pid] as $e) { list($new) = self::set_alt_in_content($new, $e[0], $e[1], $e[2]); }
+        if ($new === $content) { unset($touched_posts[$pid], $after_state['posts'][$pid]); continue; }
+        $before_state['posts'][$pid] = $content;
+        Visibility_Content::save(['ID' => $pid, 'post_content' => $new]);
+        $after_state['posts'][$pid] = (string) get_post_field('post_content', $pid, 'raw');
+      } finally {
+        Visibility_Content::unlock($pid);
+      }
     }
     $change = null;
     if ($updated) {
@@ -295,7 +310,9 @@ class Visibility_Media {
     }
     $purged = [];
     foreach (array_keys($touched_posts) as $pid) $purged = array_merge($purged, Visibility_Cache::purge($pid));
-    return ['updated' => $updated, 'failed' => $failed, 'changeId' => $change, 'postsUpdated' => array_map('intval', array_keys($touched_posts)), 'cachePurged' => array_values(array_unique($purged))];
+    $out = ['updated' => $updated, 'failed' => $failed, 'changeId' => $change, 'postsUpdated' => array_map('intval', array_keys($touched_posts)), 'cachePurged' => array_values(array_unique($purged))];
+    if ($locked_out) $out['postsBusy'] = $locked_out;
+    return $out;
   }
 
   /** Undo a media.bulk_alt change, only while nothing was changed since. */
@@ -309,20 +326,34 @@ class Visibility_Media {
       $now = ['altText' => (string) get_post_meta($id, '_wp_attachment_image_alt', true), 'title' => $p->post_title, 'caption' => $p->post_excerpt];
       if ($now !== $a) $drift[] = 'media:' . $id;
     }
-    foreach ((array) $after['posts'] as $pid => $content) {
-      if ((string) get_post_field('post_content', $pid, 'raw') !== $content) $drift[] = 'posts:' . $pid;
+    // #922: the pages are checked and put back under their locks, so an edit can't land between the check and the write.
+    $held = [];
+    foreach (array_keys((array) $after['posts']) as $pid) {
+      if (!Visibility_Content::lock($pid)) {
+        foreach ($held as $h) Visibility_Content::unlock($h);
+        $result->error = new WP_Error('conflict', 'A page in this change is being changed right now; try the undo again in a moment.', ['changedSince' => ['posts:' . $pid]]);
+        return;
+      }
+      $held[] = $pid;
     }
-    if ($drift) {
-      $result->error = new WP_Error('conflict', 'Some images or pages were changed after this change, so it was not rolled back: ' . implode(', ', $drift) . '.', ['changedSince' => $drift]);
-      return;
-    }
-    foreach ((array) $before['media'] as $id => $b) {
-      update_post_meta($id, '_wp_attachment_image_alt', $b['altText']);
-      wp_update_post(['ID' => $id, 'post_title' => $b['title'], 'post_excerpt' => $b['caption']]);
-    }
-    foreach ((array) $before['posts'] as $pid => $content) {
-      Visibility_Content::save(['ID' => $pid, 'post_content' => $content]);
-      Visibility_Cache::purge($pid);
+    try {
+      foreach ((array) $after['posts'] as $pid => $content) {
+        if ((string) get_post_field('post_content', $pid, 'raw') !== $content) $drift[] = 'posts:' . $pid;
+      }
+      if ($drift) {
+        $result->error = new WP_Error('conflict', 'Some images or pages were changed after this change, so it was not rolled back: ' . implode(', ', $drift) . '.', ['changedSince' => $drift]);
+        return;
+      }
+      foreach ((array) $before['media'] as $id => $b) {
+        update_post_meta($id, '_wp_attachment_image_alt', $b['altText']);
+        wp_update_post(['ID' => $id, 'post_title' => $b['title'], 'post_excerpt' => $b['caption']]);
+      }
+      foreach ((array) $before['posts'] as $pid => $content) {
+        Visibility_Content::save(['ID' => $pid, 'post_content' => $content]);
+        Visibility_Cache::purge($pid);
+      }
+    } finally {
+      foreach ($held as $h) Visibility_Content::unlock($h);
     }
     $result->data = ['media' => array_map('intval', array_keys((array) $before['media'])), 'posts' => array_map('intval', array_keys((array) $before['posts']))];
   }
