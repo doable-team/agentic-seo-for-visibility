@@ -140,8 +140,11 @@ All endpoints send `Cache-Control: private, no-store` so page-cache plugins (Lit
   drops `description`, `sourceUrl`, `postId`, `date` (the media library's own `GET /media` keeps them); `/profile`
   names every meta key but keeps a sample only for a key the owner lets agents change, a known SEO plugin key or a
   key registered with `show_in_rest` (`Visibility_Privacy::sample_allowed()`, 4 Dec re-test: an allowlist, not a word
-  list), and scrubs the samples it keeps; error text to Visibility has emails, phones (international and local
-  digit groups) and IPs (v4 and v6) replaced. Field and destination
+  list), and scrubs the samples it keeps. #927: a sample that looks personal is dropped (null) unless the owner lets
+  agents change the key, the same rule `field_value()` uses on the post read (`sample_allowed($key, $rest, $value)`);
+  `scrub()` also catches a 10-digit mobile in two groups of five ("98765 43210") and an IPv4-mapped IPv6 whole
+  ("::ffff:192.0.2.1" → "[ip]"); `Visibility_Media::serialize(…, $full = false)` scrubs an image's caption and title.
+  Error text to Visibility has emails, phones (international and local digit groups) and IPs (v4 and v6) replaced. Field and destination
   inventory: app `docs/features/wordpress-data.md`. Checked by `tests/t-minimize.sh` (single site and `/shop/`).
 - Privacy (#589, app DECISIONS #525): `includes/class-visibility-privacy.php`. `Visibility_Privacy::disclosure()` is
   shown on Agentic SEO › Connection before the pairing-code field and while connected (what is shared, why, the

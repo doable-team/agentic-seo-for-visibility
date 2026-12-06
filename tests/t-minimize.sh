@@ -28,6 +28,7 @@ CTRL0=$(W option get visibility_controls --format=json 2>/dev/null)
 cleanup() {
   [ -n "$P" ] && W post delete "$P" --force >/dev/null 2>&1
   [ -n "$M" ] && W post delete "$M" --force >/dev/null 2>&1
+  [ -n "$P" ] && W post meta delete "$P" team_contact >/dev/null 2>&1
   if [ -n "$CTRL0" ] && [ "$CTRL0" != "false" ]; then W option update visibility_controls "$CTRL0" --format=json >/dev/null; else W option delete visibility_controls >/dev/null 2>&1; fi
   W transient delete visibility_site_profile >/dev/null 2>&1
 }
@@ -45,7 +46,10 @@ W post meta update "$P" internal_notes "Call 555-123-4567 re refund; lives at 12
 W post meta update "$P" crm_ref "CUST-77" >/dev/null
 W post meta update "$P" ipv6_seen "2001:db8::1" >/dev/null
 W post meta update "$P" visitor_name "John Smith" >/dev/null
-M=$(W post create --post_type=attachment --post_status=inherit --post_mime_type=image/png --post_title="T590 chart" --post_content="Taken by Jane, $EMAIL" --post_parent="$P" --porcelain | tr -d '\r' | tail -1)
+# #927: a key registered for the editor (show_in_rest) holding personal data; a two-group mobile; an IPv4-mapped IPv6.
+W eval 'register_post_meta("post", "team_contact", ["show_in_rest" => true, "single" => true, "type" => "string"]);' >/dev/null 2>&1
+W post meta update "$P" team_contact "Jane Doe, 12 Baker Street, London, call 555.123.4567" >/dev/null
+M=$(W post create --post_type=attachment --post_status=inherit --post_mime_type=image/png --post_title="T590 chart, call 98765 43210" --post_excerpt="Jane at the front desk, call 07911 123456 or $EMAIL" --post_content="Taken by Jane, $EMAIL" --post_parent="$P" --porcelain | tr -d '\r' | tail -1)
 W post meta update "$M" _wp_attachment_image_alt "A chart" >/dev/null
 W post meta update "$M" _visibility_source_url "https://private.example/raw/a.png" >/dev/null
 W post meta update "$P" _thumbnail_id "$M" >/dev/null
@@ -59,6 +63,9 @@ D=$(call GET "/posts/$P")
 check "$(echo "$D" | jget "'meta' in d")" "False" "default read: no list of post settings"
 check "$(echo "$D" | jget "sorted(d['featuredMedia'].keys())")" "['altText', 'caption', 'filename', 'height', 'id', 'mediaId', 'mimeType', 'slug', 'title', 'url', 'width']" "default read: featured image without description, source address, parent or date"
 check "$(echo "$D" | leak)" "[]" "default read: no personal data"
+# #927: the featured image's caption and title in the summary are scrubbed.
+check "$(echo "$D" | jget "d['featuredMedia']['caption']")" "Jane at the front desk, call [phone] or [email]" "#927: featured image caption scrubbed in the summary"
+check "$(echo "$D" | jget "d['featuredMedia']['title']")" "T590 chart, call [phone]" "#927: featured image title scrubbed (two-group mobile)"
 
 # 2. include=meta: names everything, values only where allowed.
 F=$(call GET "/posts/$P?include=meta")
@@ -79,6 +86,12 @@ check "$(samp reading_time)" "[None]" "profile: a key agents may not change is l
 check "$(echo "$R" | jget "list(m['sample'] for m in d['postMeta'] if m['key'] in ('contact_email','lead_notes','last_editor_ip'))")" "[None, None, None]" "profile: personal samples dropped"
 check "$(echo "$R" | jget "sorted((m['key'], m['sample']) for m in d['postMeta'] if m['key'] in ('internal_notes','crm_ref','ipv6_seen','visitor_name'))")" "[('crm_ref', None), ('internal_notes', None), ('ipv6_seen', None), ('visitor_name', None)]" "profile: the 4 Dec re-test keys are named, without samples"
 check "$(echo "$R" | leak)" "[]" "profile: no personal data"
+# #927: a registered key keeps no sample when its value looks personal (dropped, not scrubbed).
+check "$(samp team_contact)" "[None]" "#927: a show_in_rest key's personal-looking value has no sample"
+check "$(echo "$R" | python3 -c "import sys; s=sys.stdin.read(); print(['Jane Doe' in s, 'Baker Street' in s])")" "[False, False]" "#927: the profile holds no name or street"
+# #927: the plugin's scrub catches a two-group mobile and ::ffff:192.0.2.1 whole; ordinary numbers stay.
+check "$(W eval 'echo Visibility_Privacy::scrub("call 98765 43210 from ::ffff:192.0.2.1");' | tr -d '\r')" "call [phone] from [ip]" "#927: scrub: two-group mobile and IPv4-mapped IPv6"
+check "$(W eval 'echo Visibility_Privacy::scrub("Price 12345 67890, year 2026 2027, v2.1.3, ids 51234 51235");' | tr -d '\r')" "Price 12345 67890, year 2026 2027, v2.1.3, ids 51234 51235" "#927: scrub leaves ordinary numbers"
 
 # 4. The media library's own read still has every field (the alt-text job uses it).
 G=$(call GET "/media?id=$M")

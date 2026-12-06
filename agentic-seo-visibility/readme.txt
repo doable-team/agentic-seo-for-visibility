@@ -151,8 +151,12 @@ Suggested text for your own privacy policy is in Settings → Privacy → Policy
   agent asks for it. Changes you allow, approvals and Undo work as before.
   The site profile names your post settings but only shares a sample value
   for settings you let agents change, SEO plugin settings and settings
-  registered for the editor; IPv6 addresses and local phone numbers are
-  removed from error messages too.
+  registered for the editor, and never one that looks like personal data
+  unless you let agents change that setting; IPv6 addresses (also written
+  like ::ffff:192.0.2.1) and local phone numbers (also two groups of five
+  digits) are removed from error messages too. Emails, phone numbers and IP
+  addresses are removed from the captions and titles of images sent with a
+  post.
 * **What is shared, before you connect.** Agentic SEO → Connection now says
   plainly what the plugin shares with Visibility and why, with a link to
   Visibility's privacy policy, before you enter a pairing code and while the

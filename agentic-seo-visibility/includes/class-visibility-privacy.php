@@ -87,6 +87,8 @@ class Visibility_Privacy {
    * colon). A match counts when it has "::" or five colons and two groups, so a time (12:30) or a CSS "::" is kept.
    */
   const IPV6 = '/(?<![0-9a-z:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![0-9a-z:])/i';
+  /** #927: an IPv4-mapped IPv6 address (::ffff:192.0.2.1), replaced whole before the IPv6 / IPv4 rules see its parts. */
+  const IPV4_MAPPED = '/(?<![0-9a-z:])(?:[0-9a-f]{0,4}:){2,6}(?:\d{1,3}\.){3}\d{1,3}\b/i';
   /**
    * #590 (4 Dec re-test): a local phone number in digit groups (555-123-4567, (555) 123-4567, 07911 123456): 9-15
    * digits; three or more groups, or two when it starts with 0 or a bracketed area code. Never a date, a version, a
@@ -103,14 +105,18 @@ class Visibility_Privacy {
     $digits = strlen(preg_replace('/\D/', '', $m));
     if ($digits < 9 || $digits > 15) return false;
     if (preg_match('#\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./]\d{4}#', $m)) return false; // a date
-    $groups = count(array_filter(preg_split('/[\s.()-]+/', $m), 'strlen'));
-    return $groups >= 3 || $m[0] === '(' || $m[0] === '0';
+    $parts = array_values(array_filter(preg_split('/[\s.()-]+/', $m), 'strlen'));
+    $groups = count($parts);
+    // #927: a 10-digit mobile in two groups of five (98765 43210, India's usual way of writing one).
+    $two_fives = $groups === 2 && strlen($parts[0]) === 5 && strlen($parts[1]) === 5 && preg_match('/^[6-9]/', $parts[0]);
+    return $groups >= 3 || $m[0] === '(' || $m[0] === '0' || $two_fives;
   }
 
   /** Free text with email addresses, phone numbers and IPs (v4 and v6) replaced (error messages, samples). */
   public static function scrub($text) {
     $s = (string) $text;
     $s = preg_replace('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', '[email]', $s);
+    $s = preg_replace(self::IPV4_MAPPED, '[ip]', $s);
     $s = preg_replace_callback(self::IPV6, function ($m) { return self::is_ipv6($m[0]) ? '[ip]' : $m[0]; }, $s);
     $s = preg_replace('/\b(?:\d{1,3}\.){3}\d{1,3}\b/', '[ip]', $s);
     $s = preg_replace('/(?:\+|\b00)\d[\d\s().-]{7,}\d/', '[phone]', $s);
@@ -121,9 +127,14 @@ class Visibility_Privacy {
    * #590 (4 Dec re-test): whether the site profile may carry a sample of this meta key's value: a key the owner lets
    * agents change, a known SEO plugin key, or a key registered with show_in_rest. Never a key named for personal data.
    */
-  public static function sample_allowed($key, $show_in_rest) {
+  public static function sample_allowed($key, $show_in_rest, $value = null) {
     if (self::personal_key($key)) return false;
-    return Visibility_Policy::meta_allowed($key, true) || Visibility_Meta::is_seo_plugin($key) || $show_in_rest;
+    $allowed = Visibility_Policy::meta_allowed($key, true);
+    // #927: the same rule as field_value() on the post read: a value that looks personal is dropped, not scrubbed
+    // (the name and street around a scrubbed phone number would stay). Only a key the owner lets agents change keeps
+    // a (scrubbed) sample, as the post read shows them its value.
+    if (!$allowed && $value !== null && self::looks_personal($value)) return false;
+    return $allowed || Visibility_Meta::is_seo_plugin($key) || $show_in_rest;
   }
 
   /** A post setting's value as sent: the value when agents may change it, else a note. */
@@ -146,7 +157,7 @@ class Visibility_Privacy {
     $items = [
       __('When you connect: the pairing code, this site\'s address and name, and the WordPress and plugin versions.', 'agentic-seo-visibility'),
       __('About once a day, and when you pause or check in: the plugin version and whether Visibility is paused on this site.', 'agentic-seo-visibility'),
-      __('When your Visibility project\'s agents ask: your posts, pages and products (with their authors\' display names), categories and tags, image details, SEO fields, custom fields and the site\'s setup (theme, the plugins it works with, its own settings). Other post settings are listed by name only, with their values only when you let agents change them; anything that looks like personal data (an email, phone number, address or IP) in them is not shared. Nothing is read unless asked.', 'agentic-seo-visibility'),
+      __('When your Visibility project\'s agents ask: your posts, pages and products (with their authors\' display names), categories and tags, image details, SEO fields, custom fields and the site\'s setup (theme, the plugins it works with, its own settings). Other post settings are listed by name only, with their values only when you let agents change them; anything that looks like personal data (an email, phone number, address or IP) in them is not shared. Emails, phone numbers and IP addresses in the captions and titles of images sent with a post are removed. Nothing is read unless asked.', 'agentic-seo-visibility'),
       __('After it makes a change someone approved in Visibility: whether it worked and what changed.', 'agentic-seo-visibility'),
     ];
     $list = '';

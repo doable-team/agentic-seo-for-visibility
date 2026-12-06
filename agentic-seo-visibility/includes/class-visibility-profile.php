@@ -159,7 +159,7 @@ class Visibility_Profile {
         // #590 (tightened after the 4 Dec re-test): a sample only for a key the owner lets agents change, a known SEO
         // key or a key registered for the editor (show_in_rest). Every other key is listed by name only, whatever its
         // value holds: a list of personal words can never be complete. A sample that is kept is scrubbed too.
-        if ($keys[$key]['sample'] === null && is_scalar($v) && (string) $v !== '' && Visibility_Privacy::sample_allowed($key, $keys[$key]['showInRest'])) {
+        if ($keys[$key]['sample'] === null && is_scalar($v) && (string) $v !== '' && Visibility_Privacy::sample_allowed($key, $keys[$key]['showInRest'], (string) $v)) {
           $keys[$key]['sample'] = Visibility_Privacy::scrub(mb_substr((string) $v, 0, 100));
         }
       }
