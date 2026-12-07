@@ -138,6 +138,10 @@ Suggested text for your own privacy policy is in Settings → Privacy → Policy
 == Changelog ==
 
 = 2.1.3 =
+* **Undo, newest first.** Undoing two or more changes to the same page,
+  newest first, now works: Visibility's own Undo of a later change no longer
+  counts as an edit on the site. An edit made on the site in between still
+  stops the Undo, so nothing newer is lost.
 * **Image details stay private everywhere.** An image's title, caption and
   description now have email addresses, phone numbers and IP addresses left
   out in every image record sent to Visibility, including the list of images

@@ -402,7 +402,7 @@ class Visibility_Changes {
     // resolution and meta-only writes don't move it.
     $changed = json_decode($row->changed, true) ?: [];
     $drift = self::diff($after, $now);
-    if ($now['modifiedGmt'] !== $after['modifiedGmt']) $drift[] = 'post:modified';
+    if ($now['modifiedGmt'] !== $after['modifiedGmt'] && !($drift === [] && self::only_own_undos_since($row, $now['modifiedGmt']))) $drift[] = 'post:modified';
     if ($drift) {
       return new WP_Error('conflict', 'The page was changed after this change was made, so it was not rolled back: ' . implode(', ', $drift) . '.', ['modifiedGmt' => $now['modifiedGmt'], 'changedSince' => $drift]);
     }
@@ -433,6 +433,30 @@ class Visibility_Changes {
       'postStatus'  => get_post_status($post_id),
       'cachePurged' => class_exists('Visibility_Cache') ? Visibility_Cache::purge($post_id) : [],
     ];
+  }
+
+  /**
+   * #1006: the page is exactly as change $row left it, only its modified time moved on. That is fine when the
+   * moves were Visibility's own Undos of the changes made after this one (each rollback moves the time on, #568):
+   * every change recorded on the post after $row has been rolled back, or is such a rollback, and nothing wrote
+   * to the post after the last one (its modified time is still the one that rollback left). Anything else, a
+   * write that didn't go through Visibility included, still counts as a change since.
+   */
+  private static function only_own_undos_since($row, $now_gmt) {
+    global $wpdb;
+    // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own change log table, read under the post lock.
+    $later = $wpdb->get_results($wpdb->prepare("SELECT id, rolled_back_at, rollback_of, after_state FROM {$wpdb->prefix}visibility_changes WHERE post_id = %d AND id > %d ORDER BY id ASC", (int) $row->post_id, (int) $row->id));
+    if (!$later) return false;
+    $ids = [];
+    foreach ($later as $r) $ids[(int) $r->id] = true;
+    foreach ($later as $r) {
+      if ($r->rolled_back_at) continue;
+      // Not rolled back: only a rollback of a change made after $row may stand.
+      if (!$r->rollback_of || !isset($ids[(int) $r->rollback_of])) return false;
+    }
+    $last = end($later);
+    $state = $last->after_state ? maybe_unserialize($last->after_state) : null;
+    return $last->rollback_of && is_array($state) && isset($state['modifiedGmt']) && $state['modifiedGmt'] === $now_gmt;
   }
 
   /** Undo a change recorded with record_custom(). */

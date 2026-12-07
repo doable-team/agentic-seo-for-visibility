@@ -31,7 +31,8 @@ check "$(echo "$C" | jget "'ogTitle' in d['seo']['fields'], 'secondaryKeywords' 
 G=$(api $S GET "/posts/$P?include=seo,meta")
 check "$(echo "$G" | jget "(d['seo']['plugin'], d['seo']['values']['metaTitle'], d['seo']['custom']['fields']['title'])")" "('custom:_sse_seo_', 'Old SSE title', {'key': '_sse_seo_title', 'value': 'Old SSE title'})" "include=seo: current values from the plugin's keys"
 check "$(echo "$G" | jget "dict((m['key'],(m['writable'],m.get('via'))) for m in d['meta'])['_sse_seo_title']")" "(False, 'seo_meta.update')" "meta inventory: the plugin's SEO keys read-only (seo_meta.update)"
-check "$(echo "$G" | jget "dict((m['key'],(m['value'],m['type'],m['showInRest'])) for m in d['meta'])['_sse_seo_score']")" "(80, 'integer', True)" "meta inventory: other _sse keys listed with type"
+# #590 (2.1.3): a key agents may not change is listed with its type but no value.
+check "$(echo "$G" | jget "dict((m['key'],(m.get('withheld', False),m['type'],m['showInRest'])) for m in d['meta'])['_sse_seo_score']")" "(True, 'integer', True)" "meta inventory: other _sse keys listed with type (value withheld, #590)"
 
 R=$(action $S seo_meta.update "{\"postId\":$P,\"fields\":{\"metaTitle\":\"New SSE title\",\"metaDescription\":\"New SSE description\",\"focusKeyword\":\"primary kw\",\"secondaryKeywords\":[\"second kw\",\"third, kw\"],\"canonical\":\"$BASE/canon-x/\",\"robotsNoindex\":true,\"robotsNofollow\":true}}")
 check "$(echo "$R" | jget "(d['ok'], d['result']['seoPlugin'], d['result']['renderedBy'], sorted(d['result']['fields']), d['result']['unsupportedFields'])")" "(True, 'custom:_sse_seo_', '_sse_seo_ plugin', ['canonical', 'focusKeyword', 'metaDescription', 'metaTitle', 'robotsNofollow', 'robotsNoindex', 'secondaryKeywords'], [])" "seo_meta.update: written into the custom plugin"

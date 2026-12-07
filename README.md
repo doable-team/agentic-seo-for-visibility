@@ -167,6 +167,13 @@ All endpoints send `Cache-Control: private, no-store` so page-cache plugins (Lit
   A short option lock keeps it to one check-in at a time; marked as reported only after it worked (#564).
   REST answers keep the early close (#583). Cases in `tests/t-version-report-buffers.sh` (+ `standins/outer-buffer-standin.php`).
 
+- Undo newest first on one page (#1006): every write and Undo moves `post_modified` on (#568), so an older change's
+  `after_state` no longer matched and its Undo was refused with only `post:modified`. `rollback_locked()` now accepts a
+  `post:modified`-only difference when `only_own_undos_since()` holds: every change recorded on the post after this
+  one is rolled back (or is a rollback of one of them), and the post's modified time is still the one the last of
+  those rollbacks left. Any other difference, a live later change, or a write after that last Undo is still a
+  conflict. A no-op save by someone else within the second(s) a rollback moved the time ahead can't be told apart;
+  it changes nothing. Cases in `tests/t14-rollback.sh` (section 6).
 - Apache mod_deflate / mod_brotli (#992): PHP can't see them, and they replace our `Content-Length` with a chunked,
   compressed answer, so the caller waited for after-response work. `Visibility_Client::server_compression_off()` sets
   `apache_setenv('no-gzip', '1')` (and `no-brotli`) under `apache2handler` before the early close; `after_response()`
