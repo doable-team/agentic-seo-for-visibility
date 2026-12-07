@@ -100,5 +100,31 @@ for id in $($WP $S post list --post_type=post --post_status=any --s="$T3" --fiel
 for o in $($WP $S option list --search='visibility_req_*' --field=option_name); do $WP $S option delete "$o" >/dev/null; done
 echo '{"inbox":[]}' > "$STATE"
 
+# 6. #992: Apache mod_deflate compressing JSON (the usual .htaccess speed snippet) can't be seen from PHP. The plugin
+#    turns it off for that answer (no-gzip), so Visibility's request is answered at once with a Content-Length and the
+#    late catch-up runs after it; nothing runs inside the request.
+HT=/var/www/html/.htaccess
+$CTR exec ${CPFX}$S sh -c "cp $HT /tmp/htaccess.bak && { echo 'AddOutputFilterByType DEFLATE application/json'; cat /tmp/htaccess.bak; } > $HT"
+check "$(curl -s -D - -o /dev/null -H 'Accept-Encoding: gzip, deflate' -H "Authorization: Bearer vis-test-token-$S" "http://localhost:$((PORT_BASE+S))/wp-json/visibility/v1/capabilities" | grep -ci '^content-encoding: gzip')" "1" "#992: mod_deflate is on (an answer with no late tick is gzip)"
+T6="Deflate late $RANDOM"
+python3 - "$STATE" "$S" "$T6" <<'PY'
+import json,sys; s,site,t=sys.argv[1:]
+json.dump({"delay":2,"inbox":[{"id":"deflate-%d-%s"%(i,t.split()[-1]),"siteId":"test-site-"+site,"status":"approved","actionType":"post.create_draft","actionPayload":{"title":"%s %d"%(t,i),"content":"<p>x</p>"}} for i in range(3)]},open(s,"w"))
+PY
+$WP $S option update visibility_last_tick '{"at":1000,"via":"web"}' --format=json >/dev/null
+$WP $S transient delete visibility_catch_up >/dev/null 2>&1
+H6=$(curl -s -D - -o /dev/null -w 'TIME %{time_total}\n' -H 'Accept-Encoding: gzip, deflate' -H "Authorization: Bearer vis-test-token-$S" "http://localhost:$((PORT_BASE+S))/wp-json/visibility/v1/health")
+T=$(echo "$H6" | sed -n 's/^TIME //p')
+INSIDE=$($WP $S post list --post_type=post --post_status=any --s="$T6" --format=count)
+python3 -c "import sys; sys.exit(0 if float('$T') < 1.0 else 1)" && ok "#992: mod_deflate on, late tick: Visibility's request answered in ${T}s" || bad "#992: request waited ${T}s"
+check "$(echo "$H6" | grep -ci '^content-encoding:'):$(echo "$H6" | grep -ci '^content-length:')" "0:1" "#992: that answer is sent uncompressed, with a Content-Length"
+check "$INSIDE" "0" "#992: no approved row was run inside that request"
+for i in $(seq 1 20); do [ "$($WP $S post list --post_type=post --post_status=any --s="$T6" --format=count)" = 3 ] && break; sleep 1; done
+check "$($WP $S post list --post_type=post --post_status=any --s="$T6" --format=count)" "3" "#992: the catch-up ran the 3 approved rows after the answer"
+$CTR exec ${CPFX}$S sh -c "cp /tmp/htaccess.bak $HT"
+for id in $($WP $S post list --post_type=post --post_status=any --s="$T6" --field=ID); do $WP $S post delete $id --force >/dev/null; done
+for o in $($WP $S option list --search='visibility_req_*' --field=option_name); do $WP $S option delete "$o" >/dev/null; done
+echo '{"inbox":[]}' > "$STATE"
+
 $WP $S config delete DISABLE_WP_CRON >/dev/null
 summary

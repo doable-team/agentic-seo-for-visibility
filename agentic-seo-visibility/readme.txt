@@ -146,7 +146,9 @@ Suggested text for your own privacy policy is in Settings → Privacy → Policy
 * **Hosts with output compression.** When PHP output compression is on (some
   shared hosts turn it on), a late catch-up no longer runs inside a request
   from Visibility; WordPress's own scheduler or the next normal request does
-  it, so Visibility gets its answer at once.
+  it, so Visibility gets its answer at once. On Apache with mod_deflate
+  compressing JSON (a common speed setting), the answer that needs to close
+  early is sent uncompressed so the work still runs after it.
 * **Category and tag descriptions keep their formatting.** A description sent
   with a new category or tag keeps basic HTML (headings, bold, links, lists),
   the same as when an existing one is changed.

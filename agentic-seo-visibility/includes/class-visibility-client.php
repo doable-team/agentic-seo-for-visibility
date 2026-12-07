@@ -223,7 +223,7 @@ class Visibility_Client {
    */
   public static function after_response(callable $cb) {
     if (!self::$after) {
-      if (!function_exists('fastcgi_finish_request') && !function_exists('litespeed_finish_request') && !headers_sent() && !(defined('WP_CLI') && WP_CLI) && !ini_get('zlib.output_compression') && (self::is_rest() || !self::outer_buffers())) {
+      if (!function_exists('fastcgi_finish_request') && !function_exists('litespeed_finish_request') && !headers_sent() && !(defined('WP_CLI') && WP_CLI) && !ini_get('zlib.output_compression') && (self::is_rest() || !self::outer_buffers()) && self::server_compression_off()) {
         ob_start();
         self::$buffer_level = ob_get_level();
       }
@@ -244,7 +244,26 @@ class Visibility_Client {
     if (defined('WP_CLI') && WP_CLI) return true; // a command, not a visitor
     if (function_exists('fastcgi_finish_request') || function_exists('litespeed_finish_request')) return true;
     if (self::$buffer_level) return true; // already buffering for an earlier job
-    return !headers_sent() && !ini_get('zlib.output_compression') && (self::is_rest() || !self::outer_buffers());
+    return !headers_sent() && !ini_get('zlib.output_compression') && (self::is_rest() || !self::outer_buffers()) && self::server_compression_off();
+  }
+
+  /**
+   * #992: Apache's mod_deflate (or mod_brotli) compressing the answer can't be
+   * seen from PHP: it drops our Content-Length and sends the answer chunked, so
+   * the caller waits until PHP ends. On Apache mod_php this answer is excluded
+   * from it (the no-gzip / no-brotli variables both modules honour); true when
+   * that worked, or when PHP doesn't run inside Apache. Without it the answer
+   * can't be closed early, and nothing that would keep the caller waiting runs.
+   * Only the answer that queues after-response work goes out uncompressed.
+   */
+  private static function server_compression_off() {
+    static $off = null;
+    if ($off !== null) return $off;
+    if (PHP_SAPI !== 'apache2handler') return $off = true;
+    if (!function_exists('apache_setenv')) return $off = false;
+    $off = (bool) apache_setenv('no-gzip', '1');
+    if ($off) apache_setenv('no-brotli', '1');
+    return $off;
   }
 
   /** A REST request (known from parse_request on; at init this is false). */

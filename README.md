@@ -167,6 +167,11 @@ All endpoints send `Cache-Control: private, no-store` so page-cache plugins (Lit
   A short option lock keeps it to one check-in at a time; marked as reported only after it worked (#564).
   REST answers keep the early close (#583). Cases in `tests/t-version-report-buffers.sh` (+ `standins/outer-buffer-standin.php`).
 
+- Apache mod_deflate / mod_brotli (#992): PHP can't see them, and they replace our `Content-Length` with a chunked,
+  compressed answer, so the caller waited for after-response work. `Visibility_Client::server_compression_off()` sets
+  `apache_setenv('no-gzip', '1')` (and `no-brotli`) under `apache2handler` before the early close; `after_response()`
+  and `finishes_early()` need it to have worked (no `apache_setenv` → not early, so `catch_up_if_late()` leaves the
+  tick to WP-Cron). Other SAPIs (FPM, LiteSpeed, CGI) are unchanged. Cases in `tests/t-quiet-site.sh` (section 6).
 - Bulk alt text (#991): `bulk_alt()` and its `rollback_custom()` call `Visibility_Content::advance_modified()` after
   each page write (the #568 rule the other write paths follow), so a writer holding the version read before gets
   `visibility_conflict`. A page skipped because its lock couldn't be taken is listed in `postsBusy` (top level, and
