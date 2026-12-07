@@ -138,6 +138,11 @@ Suggested text for your own privacy policy is in Settings → Privacy → Policy
 == Changelog ==
 
 = 2.1.3 =
+* **Image details stay private everywhere.** An image's title, caption and
+  description now have email addresses, phone numbers and IP addresses left
+  out in every image record sent to Visibility, including the list of images
+  without alt text, not only the summary sent with a post. Undo still puts
+  back the real values.
 * **Hosts with output compression.** When PHP output compression is on (some
   shared hosts turn it on), a late catch-up no longer runs inside a request
   from Visibility; WordPress's own scheduler or the next normal request does

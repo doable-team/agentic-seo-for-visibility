@@ -137,13 +137,13 @@ class Visibility_Media {
       'date'        => mysql2date('c', $post->post_date_gmt && $post->post_date_gmt !== '0000-00-00 00:00:00' ? $post->post_date_gmt : current_time('mysql', true), false),
     ];
     if ($reused !== null) $out['reused'] = (bool) $reused;
-    if (!$full) {
-      unset($out['description'], $out['sourceUrl'], $out['postId'], $out['date']);
-      // #927: an image's caption and title are scrubbed in the summary sent with a post (emails, phone numbers and IPs
-      // left out), as the Policy Guide text says for "image details".
-      $out['title'] = Visibility_Privacy::scrub((string) $out['title']);
-      $out['caption'] = Visibility_Privacy::scrub((string) $out['caption']);
-    }
+    // #927 / #990: an image's title, caption and description are scrubbed in every record sent to Visibility (the post
+    // summary, the missing-alt list, GET /media?id= and upload answers): emails, phone numbers and IPs left out, as
+    // the Policy Guide text says for "image details". Undo uses the plugin's own saved copy, never these.
+    $out['title'] = Visibility_Privacy::scrub((string) $out['title']);
+    $out['caption'] = Visibility_Privacy::scrub((string) $out['caption']);
+    $out['description'] = Visibility_Privacy::scrub((string) $out['description']);
+    if (!$full) unset($out['description'], $out['sourceUrl'], $out['postId'], $out['date']);
     return $out;
   }
 
