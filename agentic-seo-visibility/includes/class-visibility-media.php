@@ -295,7 +295,10 @@ class Visibility_Media {
         foreach ($alt_edits[$pid] as $e) { list($new) = self::set_alt_in_content($new, $e[0], $e[1], $e[2]); }
         if ($new === $content) { unset($touched_posts[$pid], $after_state['posts'][$pid]); continue; }
         $before_state['posts'][$pid] = $content;
+        $before_gmt = Visibility_Content::modified_gmt($pid);
         Visibility_Content::save(['ID' => $pid, 'post_content' => $new]);
+        // #991: move the page's modified time on (#568), so a writer holding the version from before gets a conflict.
+        Visibility_Content::advance_modified($pid, $before_gmt);
         $after_state['posts'][$pid] = (string) get_post_field('post_content', $pid, 'raw');
       } finally {
         Visibility_Content::unlock($pid);
@@ -310,6 +313,18 @@ class Visibility_Media {
     }
     $purged = [];
     foreach (array_keys($touched_posts) as $pid) $purged = array_merge($purged, Visibility_Cache::purge($pid));
+    // #991: a page skipped because its lock couldn't be taken (postsBusy) doesn't count in blocksUpdated, and is listed per image.
+    if ($locked_out) {
+      foreach ($updated as $k => $row) {
+        $busy = array_values(array_filter($locked_out, function ($pid) use ($alt_edits, $row) {
+          foreach ((array) ($alt_edits[$pid] ?? []) as $e) if ((int) $e[0] === (int) $row['mediaId']) return true;
+          return false;
+        }));
+        if (!$busy) continue;
+        $updated[$k]['blocksUpdated'] = max(0, (int) $row['blocksUpdated'] - count($busy));
+        $updated[$k]['postsBusy'] = $busy;
+      }
+    }
     $out = ['updated' => $updated, 'failed' => $failed, 'changeId' => $change, 'postsUpdated' => array_map('intval', array_keys($touched_posts)), 'cachePurged' => array_values(array_unique($purged))];
     if ($locked_out) $out['postsBusy'] = $locked_out;
     return $out;
@@ -349,7 +364,9 @@ class Visibility_Media {
         wp_update_post(['ID' => $id, 'post_title' => $b['title'], 'post_excerpt' => $b['caption']]);
       }
       foreach ((array) $before['posts'] as $pid => $content) {
+        $before_gmt = Visibility_Content::modified_gmt($pid);
         Visibility_Content::save(['ID' => $pid, 'post_content' => $content]);
+        Visibility_Content::advance_modified($pid, $before_gmt); // #991, as above
         Visibility_Cache::purge($pid);
       }
     } finally {

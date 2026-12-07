@@ -167,6 +167,11 @@ All endpoints send `Cache-Control: private, no-store` so page-cache plugins (Lit
   A short option lock keeps it to one check-in at a time; marked as reported only after it worked (#564).
   REST answers keep the early close (#583). Cases in `tests/t-version-report-buffers.sh` (+ `standins/outer-buffer-standin.php`).
 
+- Bulk alt text (#991): `bulk_alt()` and its `rollback_custom()` call `Visibility_Content::advance_modified()` after
+  each page write (the #568 rule the other write paths follow), so a writer holding the version read before gets
+  `visibility_conflict`. A page skipped because its lock couldn't be taken is listed in `postsBusy` (top level, and
+  per image) and no longer counted in that image's `blocksUpdated`; `postsUpdated` lists only pages written. Cases in
+  `tests/t-bulk-alt.sh`.
 - `core_mismatch` checks `core/heading`: the block's `<hN>` must match its `level` (2 when the attribute is missing),
   otherwise `blockSummary.problems` gets a `block_attrs` entry (#567 re-QA). Cases in `tests/t-blocks-checks.sh`.
 - When released: the Visibility app's `PLUGIN_LATEST` is bumped to 2.1.3 after it is live on wordpress.org (see

@@ -116,4 +116,48 @@ for d in 0.05 0.15 0.3 0.45 0.6 0.8; do
 done
 check "$LOST" "0" "#922: an edit_parts racing bulk_alt is never lost (kept $KEPT, conflict $CONFL, of 6)"
 check "$((KEPT+CONFL))" "6" "#922: every racing edit either stayed on the page or got a conflict"
+
+# #991: bulk_alt moves the page's modified time on (#568), so a full-body PATCH holding the version read just before it
+# gets a conflict instead of writing the old body over the new alt. Only happens when the read and bulk_alt fall in one
+# second, so it is tried several times and the same-second runs are counted.
+IMG=$(printf '<!-- wp:image {"id":%s} -->\n<figure class="wp-block-image"><img src="%s/wp-content/uploads/x.png" alt="" class="wp-image-%s"/></figure>\n<!-- /wp:image -->' $FIRST "$BASE" $FIRST)
+OVER=0; SAME=0; C409=0; TRIES=0
+for k in 1 2 3 4 5 6 7 8 9 10; do
+  [ $TRIES -ge 8 ] && break
+  $WP $S post meta update $FIRST _wp_attachment_image_alt "" >/dev/null
+  RP=$(api $S POST /posts "$(IMG="$IMG" python3 -c "import json,os; print(json.dumps({'title':'Bulk same second $N $k','status':'draft','content':os.environ['IMG']+'\n\n<!-- wp:paragraph -->\n<p>orig</p>\n<!-- /wp:paragraph -->'}))")" | jget "['id']")
+  M0=$(api $S GET "/posts/$RP" | jget "['modifiedGmt']")
+  PATHP=$(api $S GET "/posts/$RP?include=blocks" | jget "next(b['path'] for b in d['blocks'] if b.get('blockName')=='core/paragraph')")
+  action $S post.edit_parts "{\"postId\":$RP,\"modifiedGmt\":\"$M0\",\"edits\":[{\"target\":{\"path\":\"$PATHP\"},\"op\":\"replace_text\",\"find\":\"orig\",\"text\":\"edited\"}]}" >/dev/null
+  G=$(api $S GET "/posts/$RP"); TOK=$(echo "$G" | jget "['modifiedGmt']" 2>/dev/null)
+  # The local site sometimes answers nothing under load: that try didn't happen, so it isn't counted.
+  if [ -z "$RP" ] || [ -z "$TOK" ]; then [ -n "$RP" ] && $WP $S post delete $RP --force >/dev/null; continue; fi
+  TRIES=$((TRIES+1))
+  BR=$(action $S media.bulk_alt "{\"items\":[{\"mediaId\":$FIRST,\"altText\":\"Same second $k\"}]}")
+  NOW=$(api $S GET "/posts/$RP" | jget "['modifiedGmt']")
+  [ "$NOW" = "$TOK" ] && { SAME=$((SAME+1)); echo "  (try $k: page $RP read $TOK, after bulk_alt $NOW: $(echo "$BR" | jget "d.get('result', d).get('postsUpdated')"))"; }
+  BODY=$(echo "$G" | python3 -c "import sys,json; print(json.dumps(json.load(sys.stdin)['content']))")
+  P=$(api $S PATCH "/posts/$RP" "{\"modifiedGmt\":\"$TOK\",\"content\":$BODY}")
+  echo "$P" | grep -q visibility_conflict && C409=$((C409+1))
+  $WP $S post get $RP --field=post_content | grep -q "alt=\"Same second $k\"" || OVER=$((OVER+1))
+  $WP $S post delete $RP --force >/dev/null
+done
+check "$SAME" "0" "#991: after bulk_alt the page's modifiedGmt is never the one read before it"
+check "$OVER:$C409:$TRIES" "0:8:8" "#991: a PATCH with the version from before bulk_alt gets visibility_conflict and the new alt stays (8 tries)"
+
+# #991: a page whose lock is held elsewhere is skipped (postsBusy) and not counted in blocksUpdated.
+PB1=$($WP $S post create --post_type=page --post_status=draft --post_title="Bulk busy $N" --post_content="$IMG" --porcelain | tr -d '\r' | tail -1)
+PB2=$($WP $S post create --post_type=page --post_status=draft --post_title="Bulk free $N" --post_content="$IMG" --porcelain | tr -d '\r' | tail -1)
+$WP $S post meta update $FIRST _wp_attachment_image_alt "" >/dev/null
+$WP $S eval 'Visibility_Content::lock('$PB1'); sleep(22);' >/dev/null & HOLD=$!
+sleep 7
+R=$(action $S media.bulk_alt "{\"items\":[{\"mediaId\":$FIRST,\"altText\":\"Busy test\"}]}")
+wait $HOLD
+U=$(echo "$R" | jget "next(u for u in d['result']['updated'] if u['mediaId']==$FIRST)")
+check "$(echo "$R" | jget "d['result'].get('postsBusy')")" "[$PB1]" "#991: the locked page is listed in postsBusy"
+check "$(echo "$R" | jget "($PB2 in d['result']['postsUpdated'], $PB1 in d['result']['postsUpdated'])")" "(True, False)" "#991: postsUpdated has only the page really written"
+check "$(echo "$U" | python3 -c "import sys,ast; u=ast.literal_eval(sys.stdin.read()); print(($PB1 in u.get('postsBusy', []), $PB1 in u.get('postsSkipped', [])))")" "(True, False)" "#991: the image's row names the busy page"
+check "$($WP $S post get $PB1 --field=post_content | grep -c 'Busy test')" "0" "#991: the busy page is untouched"
+check "$(echo "$R" | jget "next(u for u in d['result']['updated'] if u['mediaId']==$FIRST)['blocksUpdated'] == len(d['result']['postsUpdated'])")" "True" "#991: blocksUpdated counts only the pages written, not the busy one"
+$WP $S post delete $PB1 --force >/dev/null; $WP $S post delete $PB2 --force >/dev/null
 summary
