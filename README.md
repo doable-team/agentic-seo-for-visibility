@@ -174,6 +174,11 @@ All endpoints send `Cache-Control: private, no-store` so page-cache plugins (Lit
   those rollbacks left. Any other difference, a live later change, or a write after that last Undo is still a
   conflict. A no-op save by someone else within the second(s) a rollback moved the time ahead can't be told apart;
   it changes nothing. Cases in `tests/t14-rollback.sh` (section 6).
+  Re-test (9 Dec): a bulk alt text change is recorded for several pages at once (post id 0, `posts:<id>` in
+  `changed`), so the lookup also takes post-0 changes whose `changed` lists `posts:<this page>`, with their rollbacks.
+  A bulk alt Undo keeps the modified time it left on each page (`postsModified` in its after-state, set by
+  `Visibility_Media::rollback_custom` through `$result->postsModified`), which is what "nothing wrote after it" is
+  checked against. Cases in section 7.
 - Apache mod_deflate / mod_brotli (#992): PHP can't see them, and they replace our `Content-Length` with a chunked,
   compressed answer, so the caller waited for after-response work. `Visibility_Client::server_compression_off()` sets
   `apache_setenv('no-gzip', '1')` (and `no-brotli`) under `apache2handler` before the early close; `after_response()`

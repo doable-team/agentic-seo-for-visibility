@@ -101,5 +101,68 @@ for S in ${SITES:-1 2 4}; do
   rb $A >/tmp/rb6a & rb $A >/tmp/rb6b & wait
   check "$(cat /tmp/rb6a /tmp/rb6b | grep -o '200' | wc -l | tr -d ' ')" "1" "#1006: the same Undo sent twice at once applies once"
   $WP $S post delete $P6 --force >/dev/null
+
+  # 7. #1006 (re-test): the newer change is a bulk alt text change (recorded for several pages at once, post id 0).
+  #    Its Undo moves the page's modified time on too; it counts as Visibility's own, the same as a page Undo.
+  IMG=$($WP $S eval '$f = wp_upload_dir()["path"] . "/t14-bulk-'$RANDOM'.png"; copy(ABSPATH . "vis-test-og.png", $f); $id = wp_insert_attachment(["post_mime_type" => "image/png", "post_title" => "T14 bulk", "post_status" => "inherit"], $f); update_post_meta($id, "_wp_attachment_image_alt", ""); echo $id;' | tr -d '\r' | tail -1)
+  BODY7="<!-- wp:paragraph -->
+<p>Intro</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:image {\"id\":$IMG} -->
+<figure class=\"wp-block-image\"><img src=\"http://localhost:$((PORT_BASE+S))/wp-content/uploads/x.png\" alt=\"\" class=\"wp-image-$IMG\"/></figure>
+<!-- /wp:image -->"
+  P7=$(printf '%s' "$BODY7" | $WP $S post create - --post_type=post --post_status=publish --post_title="T14 bulk chain $RANDOM" --porcelain | tr -d '\r' | tail -1)
+  bulk() { $WP $S post meta update $IMG _wp_attachment_image_alt "" >/dev/null; action $S media.bulk_alt "{\"items\":[{\"mediaId\":$IMG,\"altText\":\"$1\"}]}" | jget "d['result']['changeId']"; }
+  snap() { $WP $S eval '$p = get_post('$P7'); $m = get_post_meta('$P7'); foreach (array_keys($m) as $k) if (strpos($k, "_edit_") === 0) unset($m[$k]); ksort($m); echo md5($p->post_title . "|" . $p->post_content . "|" . $p->post_excerpt . "|" . serialize($m));' | tr -d '\r' | tail -1; }
+  T0=$(snap)
+  A=$(chg $P7 '"metaTitle":"Before bulk"')
+  B=$(bulk "Bulk one")
+  check "$($WP $S post get $P7 --field=post_content | grep -c 'alt=\"Bulk one\"')" "1" "#1006: bulk alt wrote the page"
+  check "$(rb $B)|$(rb $A)" "200|200" "#1006: page change A, bulk alt B: undo B then undo A"
+  check "$(snap)" "$T0" "#1006: page exactly as before A"
+  # Mixed chain: seo_meta, bulk alt, content text; undone in reverse.
+  A=$(chg $P7 '"metaTitle":"Mix one"'); B=$(bulk "Mix two")
+  C=$(action $S page.edit_parts "{\"postId\":$P7,\"edits\":[{\"target\":{\"path\":\"0\"},\"op\":\"replace_text\",\"text\":\"Mix three\"}]}" | jget "d['result']['changeId']")
+  check "$(rb $C)|$(rb $B)|$(rb $A)|$(snap)" "200|200|200|$T0" "#1006: seo_meta, bulk alt, content undone C, B, A; page as before"
+  # Bulk alt first, then a page change: as before.
+  A=$(bulk "First bulk"); B=$(chg $P7 '"metaTitle":"After bulk"')
+  check "$(rb $B)|$(rb $A)|$(snap)" "200|200|$T0" "#1006: bulk alt first, then a page change: undo B, A"
+  # Still refused: A while the bulk alt B is live.
+  A=$(chg $P7 '"metaTitle":"Live bulk"'); B=$(bulk "Live bulk alt")
+  check "$(rb $A)" "409" "#1006: undo A while bulk alt B is live -> refused"
+  # B undone, then applied again as a new change: A refused.
+  check "$(rb $B)" "200" "#1006: undo bulk alt B"
+  B2=$(bulk "Again")
+  check "$(rb $A)" "409" "#1006: bulk alt applied again after its Undo -> undo A refused"
+  check "$(rb $B2)|$(rb $A)" "200|200" "#1006: undo that one too, then A works"
+  # B undone, then a real edit / a no-op save on the site: A refused.
+  A=$(chg $P7 '"metaTitle":"Edit after"'); B=$(bulk "Edit after alt")
+  check "$(rb $B)" "200" "#1006: undo bulk alt B"
+  $WP $S post update $P7 --post_excerpt="Owner excerpt 7" >/dev/null
+  check "$(rb $A)|$(jget "'post:post_excerpt' in d.get('data',{}).get('changedSince',[])" </tmp/rb6.json)" "409|True" "#1006: a real edit after the bulk alt Undo still refuses undo A"
+  $WP $S post update $P7 --post_excerpt="" >/dev/null
+  A=$(chg $P7 '"metaTitle":"Noop after"'); B=$(bulk "Noop after alt")
+  check "$(rb $B)" "200" "#1006: undo bulk alt B"
+  M7=$(api $S GET "/posts/$P7" | jget "['modifiedGmt']")
+  while [ "$(date -u +%s)" -le "$(date -u -d "$M7" +%s)" ]; do sleep 1; done
+  $WP $S post update $P7 --post_title="$($WP $S post get $P7 --field=post_title | tr -d '\r')" >/dev/null
+  check "$(rb $A)|$(jget "d.get('data',{}).get('changedSince')" </tmp/rb6.json)" "409|['post:modified']" "#1006: a no-op save after the bulk alt Undo still refuses undo A"
+  # A bulk alt Undo that didn't touch this page doesn't count: another page shows another image.
+  IMG2=$($WP $S eval '$f = wp_upload_dir()["path"] . "/t14-bulk2-'$RANDOM'.png"; copy(ABSPATH . "vis-test-og.png", $f); $id = wp_insert_attachment(["post_mime_type" => "image/png", "post_title" => "T14 bulk 2", "post_status" => "inherit"], $f); update_post_meta($id, "_wp_attachment_image_alt", ""); echo $id;' | tr -d '\r' | tail -1)
+  P8=$($WP $S post create --post_type=post --post_status=publish --post_title="T14 other $RANDOM" --post_content="<!-- wp:image {\"id\":$IMG2} --><figure class=\"wp-block-image\"><img src=\"x.png\" alt=\"\" class=\"wp-image-$IMG2\"/></figure><!-- /wp:image -->" --porcelain | tr -d '\r' | tail -1)
+  A=$(chg $P7 '"metaTitle":"Other page"')
+  O=$(action $S media.bulk_alt "{\"items\":[{\"mediaId\":$IMG2,\"altText\":\"Other\"}]}" | jget "d['result']['changeId']")
+  check "$(rb $O)|$(rb $A)" "200|200" "#1006: another page's bulk alt and its Undo don't block undo A"
+  # #568 kept: the same bulk alt Undo and the page Undo sent several times at once apply once each.
+  # (The refused A changes above stay on the page, so the page is compared with how it is now.)
+  T1=$(snap)
+  A=$(chg $P7 '"metaTitle":"Many"'); B=$(bulk "Many alt")
+  for i in 1 2 3 4 5; do rb $B >/tmp/rb7-$i & done; wait
+  check "$(cat /tmp/rb7-* | grep -o '200' | wc -l | tr -d ' ')" "1" "#1006: the bulk alt Undo sent 5 times at once applies once"
+  for i in 1 2 3 4 5; do rb $A >/tmp/rb7-$i & done; wait
+  check "$(cat /tmp/rb7-* | grep -o '200' | wc -l | tr -d ' ')|$(snap)" "1|$T1" "#1006: then undo A 5 times at once: once, page as before"
+  $WP $S post delete $P7 --force >/dev/null; $WP $S post delete $P8 --force >/dev/null
+  $WP $S post delete $IMG --force >/dev/null; $WP $S post delete $IMG2 --force >/dev/null
 done
 summary

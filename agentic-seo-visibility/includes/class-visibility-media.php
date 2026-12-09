@@ -367,6 +367,8 @@ class Visibility_Media {
         $before_gmt = Visibility_Content::modified_gmt($pid);
         Visibility_Content::save(['ID' => $pid, 'post_content' => $content]);
         Visibility_Content::advance_modified($pid, $before_gmt); // #991, as above
+        // #1006: kept on the rollback's record (Visibility_Changes::only_own_undos_since).
+        if (property_exists($result, 'postsModified')) $result->postsModified[(int) $pid] = Visibility_Content::modified_gmt($pid);
         Visibility_Cache::purge($pid);
       }
     } finally {

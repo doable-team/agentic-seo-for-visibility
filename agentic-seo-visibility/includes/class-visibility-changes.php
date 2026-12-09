@@ -441,11 +441,19 @@ class Visibility_Changes {
    * every change recorded on the post after $row has been rolled back, or is such a rollback, and nothing wrote
    * to the post after the last one (its modified time is still the one that rollback left). Anything else, a
    * write that didn't go through Visibility included, still counts as a change since.
+   *
+   * Changes recorded for several pages at once (bulk alt text: post_id 0, `posts:<id>` in `changed`) that wrote
+   * this page count too, with their rollbacks; such a rollback keeps the modified time it left on each page
+   * (`postsModified` in its after-state).
    */
   private static function only_own_undos_since($row, $now_gmt) {
     global $wpdb;
+    $pid = (int) $row->post_id;
     // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own change log table, read under the post lock.
-    $later = $wpdb->get_results($wpdb->prepare("SELECT id, rolled_back_at, rollback_of, after_state FROM {$wpdb->prefix}visibility_changes WHERE post_id = %d AND id > %d ORDER BY id ASC", (int) $row->post_id, (int) $row->id));
+    $later = $wpdb->get_results($wpdb->prepare(
+      "SELECT id, post_id, rolled_back_at, rollback_of, after_state FROM {$wpdb->prefix}visibility_changes WHERE id > %d AND (post_id = %d OR (post_id = 0 AND changed LIKE %s)) ORDER BY id ASC",
+      (int) $row->id, $pid, '%' . $wpdb->esc_like('"posts:' . $pid . '"') . '%'
+    ));
     if (!$later) return false;
     $ids = [];
     foreach ($later as $r) $ids[(int) $r->id] = true;
@@ -456,7 +464,11 @@ class Visibility_Changes {
     }
     $last = end($later);
     $state = $last->after_state ? maybe_unserialize($last->after_state) : null;
-    return $last->rollback_of && is_array($state) && isset($state['modifiedGmt']) && $state['modifiedGmt'] === $now_gmt;
+    if (!$last->rollback_of || !is_array($state)) return false;
+    $left = (int) $last->post_id === 0
+      ? (isset($state['postsModified'][$pid]) ? $state['postsModified'][$pid] : null)
+      : (isset($state['modifiedGmt']) ? $state['modifiedGmt'] : null);
+    return $left !== null && $left === $now_gmt;
   }
 
   /** Undo a change recorded with record_custom(). */
@@ -464,12 +476,15 @@ class Visibility_Changes {
     global $wpdb;
     $before = $row->before_state ? maybe_unserialize($row->before_state) : [];
     $after  = $row->after_state ? maybe_unserialize($row->after_state) : [];
-    $result = (object) ['error' => null, 'data' => null];
+    $result = (object) ['error' => null, 'data' => null, 'postsModified' => []];
     do_action('visibility_rollback_custom', $result, $row, [$before, $after]);
     if ($result->error) return $result->error;
     if ($result->data === null) return new WP_Error('unsupported', 'This change cannot be rolled back.');
     $changed = json_decode($row->changed, true) ?: [];
-    $new_id = self::record_custom('change.rollback', $changed, (array) $after, (array) $before, (int) $row->id);
+    // #1006: the modified time this Undo left on each page it wrote, so an older change on that page can be undone next.
+    $rolled = (array) $before;
+    if ($result->postsModified) $rolled['postsModified'] = array_map('strval', (array) $result->postsModified);
+    $new_id = self::record_custom('change.rollback', $changed, (array) $after, $rolled, (int) $row->id);
     // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own change log and exact meta snapshots for rollback.
     $wpdb->update(self::table(), ['rolled_back_at' => current_time('mysql', true), 'rolled_back_by' => $new_id ? (int) $new_id : null], ['id' => (int) $row->id]);
     $out = ['postId' => 0, 'rolledBack' => (string) $row->id, 'changeId' => $new_id, 'cachePurged' => []];
