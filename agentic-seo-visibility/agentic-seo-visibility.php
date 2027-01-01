@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Agentic SEO for Visibility
  * Plugin URI: https://visibility.so
- * Description: Connect your WordPress site to Visibility (https://app.visibility.so) so the AI agents in your Visibility project can read, draft and improve your content. Pair once with a short code; every publish and every change to a live page is approved by a person in Visibility first.
+ * Description: Connect your WordPress site to Visibility (https://app.visibility.so) so the AI agents in your Visibility project can read, draft and improve your content. Pair once with a short code. With "Ask me first" every publish and every change to a live page waits for your approval in Visibility; with "Just do it" it goes live at once.
  * Version: 2.1.3
  * Author: rankth
  * Author URI: https://visibility.so

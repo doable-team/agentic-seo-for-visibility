@@ -8,7 +8,7 @@ Stable tag: 2.1.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Pair WordPress with your Visibility project so AI agents can read, draft and improve your content, with a person approving every change.
+Pair WordPress with Visibility so AI agents can read, draft and improve your content. You choose whether live changes wait for your approval.
 
 == Description ==
 
@@ -29,7 +29,7 @@ Pair WordPress with your Visibility project so AI agents can read, draft and imp
 
 1. In your Visibility project, open the WordPress connection and copy the short pairing code (for example `VIS-A7K9-XB`).
 2. Install and activate this plugin, then open **Agentic SEO → Connection** and paste the code.
-3. Your project and this site are paired. Agents can now read your content and propose drafts and changes; you approve them in Visibility.
+3. Your project and this site are paired. Agents can now read your content, make drafts and change pages; with "Ask me first" you approve each publish and live change in Visibility.
 
 You can disconnect at any time from Agentic SEO → Connection, or from Visibility. A Visibility account at [app.visibility.so](https://app.visibility.so) is required. See the **External services** section below for the full list of network calls this plugin makes.
 
@@ -87,7 +87,7 @@ Pairing codes are valid for 10 minutes and are single-use. If yours times out, g
 
 = What data does this plugin send to Visibility? =
 
-When you connect: the pairing code, your site's address and name, and the WordPress and plugin versions. About once a day (and when you pause, check in or update the plugin): the plugin version and whether Visibility is paused on the site. When your Visibility project's agents ask: your posts, pages and products with their authors' display names, categories and tags, image details, SEO fields, custom fields and the site's setup (theme, the plugins it works with, its own settings). Other post settings are listed by name only; their values are sent only for settings you let agents change. Values that look like personal data (an email, phone number, address or IP) in post settings, custom fields, image details and error messages are left out. After it carries out a change someone approved: whether it worked and what changed. It never sends passwords, comments, orders, form entries or visitors' data. The same list is shown on Agentic SEO → Connection before you enter a code, and WordPress's Privacy Policy Guide (Settings → Privacy) gets suggested text for your site's privacy policy. See the **External services** section below for every network call.
+When you connect: the pairing code, your site's address and name, and the WordPress and plugin versions. About once a day (and when you pause, check in or update the plugin): the plugin version and whether Visibility is paused on the site. When your Visibility project's agents ask: your posts, pages and products with their authors' display names, categories and tags, image details, SEO fields, custom fields and the site's setup (theme, the plugins it works with, its own settings). Other post settings are listed by name only; their values are sent only for settings you let agents change. Values that look like personal data (an email, phone number, address or IP) in post settings, custom fields, image details and error messages are left out. After it carries out a change: whether it worked and what changed. It never sends passwords, comments, orders, form entries or visitors' data. The same list is shown on Agentic SEO → Connection before you enter a code, and WordPress's Privacy Policy Guide (Settings → Privacy) gets suggested text for your site's privacy policy. See the **External services** section below for every network call.
 
 = What is the difference between disconnecting, deleting the plugin and deleting my data in Visibility? =
 
@@ -121,9 +121,9 @@ This plugin connects your WordPress site to **Visibility**, an external service 
 
 2. **POST https://app.visibility.so/api/wordpress/plugin/heartbeat**: sent about once a day from WP-Cron while the plugin is paired, and also when you press Pause or Check in now, and on the first request after the plugin is updated. Body: `pluginVersion`, `paused` (true/false) and `pausedBy` (`wordpress`, `visibility` or empty); the shared site token is sent in the `Authorization: Bearer` header. Used to refresh the "Last seen" timestamp and pick up renames and the publishing/pause switches.
 
-3. **GET https://app.visibility.so/api/wordpress/plugin/sites/{site}/inbox**: sent every 5 minutes from WP-Cron while paired (and at the end of a request from Visibility when that check is late), with the site token, to pick up changes that were approved in Visibility.
+3. **GET https://app.visibility.so/api/wordpress/plugin/sites/{site}/inbox**: sent every 5 minutes from WP-Cron while paired (and at the end of a request from Visibility when that check is late), with the site token, to pick up changes waiting to be made (approved in Visibility, or allowed at once with "Just do it").
 
-4. **POST https://app.visibility.so/api/wordpress/plugin/sites/{site}/requests/{request}/execution-result**: sent after the plugin carries out an approved change, with the site token. Body is whether it worked, its result (for example the post ID and link) or the error message.
+4. **POST https://app.visibility.so/api/wordpress/plugin/sites/{site}/requests/{request}/execution-result**: sent after the plugin carries out a change, with the site token. Body is whether it worked, its result (for example the post ID and link) or the error message.
 
 POST calls to Visibility (the execution result above) also carry an `X-Visibility-WP-User` header with the WordPress username of the logged-in user when there is one; when the plugin reports from a background task or a call from Visibility, nobody is logged in and the header is empty.
 
@@ -142,6 +142,9 @@ Suggested text for your own privacy policy is in Settings → Privacy → Policy
   newest first, now works: Visibility's own Undo of a later change (also a
   bulk alt text change) no longer counts as an edit on the site. An edit made on the site in between still
   stops the Undo, so nothing newer is lost.
+* **Plain wording on approvals.** The plugin's description and its privacy
+  texts no longer say a person approves every change: with "Just do it" in
+  Visibility, changes go live without an approval.
 * **Image details stay private everywhere.** An image's title, caption and
   description now have email addresses, phone numbers and IP addresses left
   out in every image record sent to Visibility, including the list of images
