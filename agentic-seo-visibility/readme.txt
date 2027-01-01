@@ -18,7 +18,7 @@ Pair WordPress with your Visibility project so AI agents can read, draft and imp
 
 * **No Application Password required.** Pairing exchanges a one-time short code for a shared site token, so the plugin and Visibility can talk without a WordPress user password ever leaving your site.
 * **Built for agentic SEO workflows.** Visibility's agents can read your posts and pages (content, SEO fields, categories, tags, images), create drafts, and propose changes: SEO titles and descriptions, structured data, internal links, image alt text.
-* **A person approves every live change.** Agents save new posts as drafts. Publishing, and every change to a page that is already live, raises an approval in your Visibility project (Notifications, Approvals tab) showing what will change. Nothing goes live until someone approves it.
+* **You decide what goes live.** Agents save new posts as drafts. Publishing, and every change to a page that is already live, goes through your Visibility project. With "Ask me first" (the default) each one raises an approval (Notifications, Approvals tab) showing what will change, and nothing goes live until someone approves it. With "Just do it" it goes live straight away without an approval, and is listed in Visibility's Activity. A change to a live page can be undone from Visibility either way.
 * **The plugin enforces your switches too.** If publishing is turned off or Visibility is paused for this site, the plugin itself refuses the change, even if a request reaches it.
 * **Works with your SEO plugin.** On sites with Yoast SEO, Rank Math, All in One SEO, SEOPress, The SEO Framework or Slim SEO, SEO fields are written into that plugin's own settings and structured data is added to its own schema output, so nothing is printed twice. Without one, the Genesis, Divi and Avada themes' own SEO fields are used. Without an SEO plugin, the plugin prints the meta description, Open Graph tags, canonical, robots and structured data itself.
 * **Existing page content is kept intact.** When an agent edits one part of a page, embeds, forms and scripts elsewhere on the page are left exactly as they were.
@@ -55,7 +55,7 @@ Yes, to pair. The connection key travels with every request from Visibility, so 
 
 = Can AI agents publish to WordPress automatically through this plugin? =
 
-Not without a person. An agent can ask to publish a draft or change a live page, but that request appears in your Visibility project under Notifications, Approvals, and nothing happens until someone approves it.
+Only if you allow it. With "Ask me first" (the default in Visibility) an agent's request to publish a draft or change a live page appears in your Visibility project under Notifications, Approvals, and nothing happens until someone approves it. With "Just do it" agents publish and change live pages straight away, without an approval; every change is listed in Visibility's Activity, and a change to a live page can be undone there.
 
 = Can I stop agents from publishing, or pause them? =
 
