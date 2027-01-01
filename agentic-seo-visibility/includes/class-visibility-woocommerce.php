@@ -215,7 +215,7 @@ class Visibility_WooCommerce {
     $had_kses = has_filter('pre_term_description', 'wp_filter_kses') !== false;
     if ($had_kses) remove_filter('pre_term_description', 'wp_filter_kses');
     try {
-      $r = wp_update_term((int) $term_id, $taxonomy, $args);
+      $r = Visibility_Content::update_term((int) $term_id, $taxonomy, $args);
     } finally {
       if ($had_kses) add_filter('pre_term_description', 'wp_filter_kses');
     }

@@ -81,10 +81,10 @@ class Visibility_Media {
   private static function apply_meta($id, $args, $post_id) {
     $update = ['ID' => $id];
     if (isset($args['title']) && $args['title'] !== '')             $update['post_title']   = sanitize_text_field((string) $args['title']);
-    if (isset($args['caption']))                                     $update['post_excerpt'] = wp_kses_post((string) $args['caption']);
-    if (isset($args['description']))                                 $update['post_content'] = wp_kses_post((string) $args['description']);
+    if (isset($args['caption']))                                     $update['post_excerpt'] = Visibility_Content::kses_post((string) $args['caption']);
+    if (isset($args['description']))                                 $update['post_content'] = Visibility_Content::kses_post((string) $args['description']);
     if ($post_id && (int) get_post_field('post_parent', $id) === 0)  $update['post_parent']  = $post_id;
-    if (count($update) > 1) wp_update_post(wp_slash($update));
+    if (count($update) > 1) Visibility_Content::update_post(wp_slash($update));
     if (isset($args['alt'])) {
       $alt = sanitize_text_field((string) $args['alt']);
       if ($alt === '') delete_post_meta($id, '_wp_attachment_image_alt'); else update_post_meta($id, '_wp_attachment_image_alt', wp_slash($alt));
@@ -259,7 +259,7 @@ class Visibility_Media {
       $up = ['ID' => $id];
       if (isset($it['title']) && is_scalar($it['title'])) $up['post_title'] = sanitize_text_field((string) $it['title']);
       if (isset($it['caption']) && is_scalar($it['caption'])) $up['post_excerpt'] = sanitize_text_field((string) $it['caption']);
-      if (count($up) > 1) wp_update_post($up, true);
+      if (count($up) > 1) Visibility_Content::update_post($up, true);
       clean_post_cache($id);
       $p = get_post($id);
       $after = ['altText' => (string) get_post_meta($id, '_wp_attachment_image_alt', true), 'title' => $p->post_title, 'caption' => $p->post_excerpt];
@@ -361,7 +361,7 @@ class Visibility_Media {
       }
       foreach ((array) $before['media'] as $id => $b) {
         update_post_meta($id, '_wp_attachment_image_alt', $b['altText']);
-        wp_update_post(['ID' => $id, 'post_title' => $b['title'], 'post_excerpt' => $b['caption']]);
+        Visibility_Content::update_post(['ID' => $id, 'post_title' => $b['title'], 'post_excerpt' => $b['caption']]);
       }
       foreach ((array) $before['posts'] as $pid => $content) {
         $before_gmt = Visibility_Content::modified_gmt($pid);

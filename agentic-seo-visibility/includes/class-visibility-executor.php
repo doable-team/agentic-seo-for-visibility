@@ -175,12 +175,12 @@ class Visibility_Executor {
     $args = [
       'post_type'     => $post_type,
       'post_status'   => 'draft',
-      'post_title'    => isset($payload['title']) ? wp_kses_post((string) $payload['title']) : '',
-      'post_content'  => isset($payload['content']) ? wp_kses_post((string) $payload['content']) : '',
+      'post_title'    => isset($payload['title']) ? Visibility_Content::kses_post((string) $payload['title']) : '',
+      'post_content'  => isset($payload['content']) ? Visibility_Content::kses_post((string) $payload['content']) : '',
       'post_author'   => Visibility_Author::id(),
     ];
     if (!empty($payload['excerpt'])) {
-      $args['post_excerpt'] = wp_kses_post((string) $payload['excerpt']);
+      $args['post_excerpt'] = Visibility_Content::kses_post((string) $payload['excerpt']);
     }
     if (!empty($payload['slug'])) {
       $args['post_name'] = sanitize_title($payload['slug']);
@@ -370,10 +370,10 @@ class Visibility_Executor {
       }
     }
     if (array_key_exists('author', $fields)) {
-      wp_update_post(['ID' => $post_id, 'post_author' => intval($fields['author'])], true);
+      Visibility_Content::update_post(['ID' => $post_id, 'post_author' => intval($fields['author'])], true);
     }
     if (array_key_exists('parent', $fields)) {
-      wp_update_post(['ID' => $post_id, 'post_parent' => $fields['parent'] === null ? 0 : intval($fields['parent'])], true);
+      Visibility_Content::update_post(['ID' => $post_id, 'post_parent' => $fields['parent'] === null ? 0 : intval($fields['parent'])], true);
     }
     return [true, self::post_result($post_id), null];
   }
@@ -381,7 +381,7 @@ class Visibility_Executor {
   private static function exec_post_publish($payload) {
     $post_id = intval($payload['postId'] ?? $payload['pageId'] ?? 0);
     if (!$post_id) return [false, null, 'postId required'];
-    $result = wp_update_post(['ID' => $post_id, 'post_status' => 'publish'], true);
+    $result = Visibility_Content::update_post(['ID' => $post_id, 'post_status' => 'publish'], true);
     if (is_wp_error($result)) return [false, null, $result->get_error_message()];
     return [true, self::post_result($post_id), null];
   }
@@ -398,7 +398,7 @@ class Visibility_Executor {
     if ($publish_at <= time()) return self::exec_post_publish($payload);
     // edit_date: without it WordPress resets a draft's date to now and turns
     // "future" into "publish", so the post went live at once (#572).
-    $result = wp_update_post([
+    $result = Visibility_Content::update_post([
       'ID'            => $post_id,
       'post_status'   => 'future',
       'post_date_gmt' => gmdate('Y-m-d H:i:s', $publish_at),
@@ -419,7 +419,7 @@ class Visibility_Executor {
     $target = $payload['target'] ?? 'draft';
     if (!$post_id) return [false, null, 'postId required'];
     if ($target !== 'draft' && $target !== 'private') $target = 'draft';
-    $result = wp_update_post(['ID' => $post_id, 'post_status' => $target], true);
+    $result = Visibility_Content::update_post(['ID' => $post_id, 'post_status' => $target], true);
     if (is_wp_error($result)) return [false, null, $result->get_error_message()];
     return [true, self::post_result($post_id), null];
   }
@@ -427,7 +427,7 @@ class Visibility_Executor {
   private static function exec_post_trash($payload) {
     $post_id = intval($payload['postId'] ?? 0);
     if (!$post_id) return [false, null, 'postId required'];
-    $trashed = wp_trash_post($post_id);
+    $trashed = Visibility_Content::trash_post($post_id);
     if (!$trashed) return [false, null, 'wp_trash_post failed'];
     return [true, ['postId' => $post_id, 'status' => 'trash'], null];
   }
@@ -435,7 +435,7 @@ class Visibility_Executor {
   private static function exec_post_restore($payload) {
     $post_id = intval($payload['postId'] ?? 0);
     if (!$post_id) return [false, null, 'postId required'];
-    $restored = wp_untrash_post($post_id);
+    $restored = Visibility_Content::untrash_post($post_id);
     if (!$restored) return [false, null, 'wp_untrash_post failed'];
     return [true, self::post_result($post_id), null];
   }
@@ -527,9 +527,9 @@ class Visibility_Executor {
     $update = ['ID' => $id];
     if (array_key_exists('caption', $fields))     $update['post_excerpt'] = sanitize_text_field((string) $fields['caption']);
     if (array_key_exists('title', $fields))       $update['post_title'] = sanitize_text_field((string) $fields['title']);
-    if (array_key_exists('description', $fields)) $update['post_content'] = wp_kses_post((string) $fields['description']);
+    if (array_key_exists('description', $fields)) $update['post_content'] = Visibility_Content::kses_post((string) $fields['description']);
     if (count($update) > 1) {
-      wp_update_post($update, true);
+      Visibility_Content::update_post($update, true);
     }
     return [true, ['mediaId' => $id], null];
   }
@@ -562,7 +562,7 @@ class Visibility_Executor {
     if (!empty($payload['slug']))        $args['slug'] = sanitize_title((string) $payload['slug']);
     if (!empty($payload['description'])) $args['description'] = sanitize_text_field((string) $payload['description']);
     if (!empty($payload['parentId']))    $args['parent'] = intval($payload['parentId']);
-    $term = wp_insert_term((string) $name, 'category', $args);
+    $term = Visibility_Content::insert_term((string) $name, 'category', $args);
     if (is_wp_error($term)) return [false, null, $term->get_error_message()];
     return [true, ['categoryId' => intval($term['term_id'])], null];
   }
@@ -576,7 +576,7 @@ class Visibility_Executor {
     if (array_key_exists('slug', $fields))        $args['slug'] = sanitize_title((string) $fields['slug']);
     if (array_key_exists('description', $fields)) $args['description'] = sanitize_text_field((string) $fields['description']);
     if (array_key_exists('parentId', $fields))    $args['parent'] = $fields['parentId'] === null ? 0 : intval($fields['parentId']);
-    $r = wp_update_term($id, 'category', $args);
+    $r = Visibility_Content::update_term($id, 'category', $args);
     if (is_wp_error($r)) return [false, null, $r->get_error_message()];
     return [true, ['categoryId' => $id], null];
   }
@@ -597,7 +597,7 @@ class Visibility_Executor {
     $args = [];
     if (!empty($payload['slug']))        $args['slug'] = sanitize_title((string) $payload['slug']);
     if (!empty($payload['description'])) $args['description'] = sanitize_text_field((string) $payload['description']);
-    $term = wp_insert_term((string) $name, 'post_tag', $args);
+    $term = Visibility_Content::insert_term((string) $name, 'post_tag', $args);
     if (is_wp_error($term)) return [false, null, $term->get_error_message()];
     return [true, ['tagId' => intval($term['term_id'])], null];
   }
@@ -610,7 +610,7 @@ class Visibility_Executor {
     if (array_key_exists('name', $fields))        $args['name'] = sanitize_text_field((string) $fields['name']);
     if (array_key_exists('slug', $fields))        $args['slug'] = sanitize_title((string) $fields['slug']);
     if (array_key_exists('description', $fields)) $args['description'] = sanitize_text_field((string) $fields['description']);
-    $r = wp_update_term($id, 'post_tag', $args);
+    $r = Visibility_Content::update_term($id, 'post_tag', $args);
     if (is_wp_error($r)) return [false, null, $r->get_error_message()];
     return [true, ['tagId' => $id], null];
   }
@@ -889,7 +889,7 @@ class Visibility_Executor {
     if (!empty($payload['slug']))        $args['slug'] = sanitize_title((string) $payload['slug']);
     // #920: basic HTML is kept, as on term.update and in WordPress's own term editor (wp_kses_post, then saved with the
     // default pre_term_description kses filter lifted, as update_term does), so the site stores what was approved.
-    if (!empty($payload['description'])) $args['description'] = wp_kses_post((string) $payload['description']);
+    if (!empty($payload['description'])) $args['description'] = Visibility_Content::kses_post((string) $payload['description']);
     if (!empty($payload['parentId'])) {
       if (!is_taxonomy_hierarchical($tax)) return self::fail('invalid', sprintf('%s has no parents.', $tax));
       $parent = get_term((int) $payload['parentId'], $tax);
@@ -901,7 +901,7 @@ class Visibility_Executor {
     $had_kses = isset($args['description']) && has_filter('pre_term_description', 'wp_filter_kses') !== false;
     if ($had_kses) remove_filter('pre_term_description', 'wp_filter_kses');
     try {
-      $term = wp_insert_term($name, $tax, $args);
+      $term = Visibility_Content::insert_term($name, $tax, $args);
     } finally {
       if ($had_kses) add_filter('pre_term_description', 'wp_filter_kses');
     }

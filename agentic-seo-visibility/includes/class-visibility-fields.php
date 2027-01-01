@@ -438,7 +438,7 @@ class Visibility_Fields {
       case 'textarea': case 'paragraph':
         return is_scalar($v) ? sanitize_textarea_field((string) $v) : new WP_Error('invalid', 'expected text');
       case 'wysiwyg':
-        return is_scalar($v) ? wp_kses_post((string) $v) : new WP_Error('invalid', 'expected HTML text');
+        return is_scalar($v) ? Visibility_Content::kses_post((string) $v) : new WP_Error('invalid', 'expected HTML text');
       case 'url': case 'website':
         $raw = is_scalar($v) ? trim((string) $v) : '';
         if ($raw === '') return '';

@@ -783,7 +783,7 @@ class Visibility_Redirects {
   }
 
   private static function create_seopress($source, $target, $type, $group) {
-    $id = wp_insert_post(['post_type' => 'seopress_404', 'post_status' => 'publish', 'post_title' => self::relative($source), 'post_author' => Visibility_Author::id()], true);
+    $id = Visibility_Content::insert_post(['post_type' => 'seopress_404', 'post_status' => 'publish', 'post_title' => self::relative($source), 'post_author' => Visibility_Author::id()], true);
     if (is_wp_error($id)) return new WP_Error('save_failed', 'SEOPress: ' . $id->get_error_message());
     update_post_meta($id, '_seopress_redirections_enabled', 'yes');
     update_post_meta($id, '_seopress_redirections_type', (int) $type);

@@ -312,7 +312,7 @@ class Visibility_Meta {
 
   /** Text: HTML kept as safe post HTML, plain text cleaned. */
   private static function clean_text($s) {
-    if ($s !== wp_strip_all_tags($s)) return wp_kses_post($s);
+    if ($s !== wp_strip_all_tags($s)) return Visibility_Content::kses_post($s);
     return sanitize_textarea_field($s);
   }
 

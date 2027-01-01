@@ -211,7 +211,7 @@ abstract class Visibility_Shortcode_Builder implements Visibility_Builder_Adapte
         if (strpos($text, '[') !== false || strpos($text, ']') !== false) {
           return new WP_Error('invalid', sprintf('edit %d: square brackets [ ] would start a new %s shortcode; leave them out', $i, $this->name()));
         }
-        $text = $def['text'][$field] ? wp_kses_post($text) : sanitize_text_field($text);
+        $text = $def['text'][$field] ? Visibility_Content::kses_post($text) : sanitize_text_field($text);
         if ($field === 'content') {
           if ($n[3] === null) return new WP_Error('unsupported', sprintf('edit %d: %s has no inner text', $i, $id));
           $cur = $inner;

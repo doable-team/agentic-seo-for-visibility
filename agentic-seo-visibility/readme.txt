@@ -2,7 +2,7 @@
 Contributors: rankth
 Tags: agentic seo, ai content, ai writer, content automation, seo
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
 Stable tag: 2.1.3
 License: GPLv2 or later
@@ -111,7 +111,7 @@ No. Visibility sends every approved change to your site and the plugin applies i
 
 = What WordPress and PHP versions does it require? =
 
-WordPress 6.0 or newer and PHP 7.4 or newer. Tested up to WordPress 7.1.
+WordPress 6.0 or newer and PHP 7.4 or newer. Tested up to WordPress 7.2.
 
 == External services ==
 
@@ -138,6 +138,10 @@ Suggested text for your own privacy policy is in Settings → Privacy → Policy
 == Changelog ==
 
 = 2.1.3 =
+* **WordPress 7.2.** Tested with WordPress 7.2. On 7.2, text that mentions a tag
+  such as <title>, <style>, <textarea> or <script> as a word no longer loses
+  everything after it when Visibility saves it; the tag-like word is removed and
+  the rest is kept, as before. Real scripts are still removed.
 * **Undo, newest first.** Undoing two or more changes to the same page,
   newest first, now works: Visibility's own Undo of a later change (also a
   bulk alt text change) no longer counts as an edit on the site. An edit made on the site in between still

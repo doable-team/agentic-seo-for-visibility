@@ -605,7 +605,7 @@ class Visibility_REST {
     $post = $this->readable_post($id);
     if (is_wp_error($post)) return $post;
     if (!$force) Visibility_Changes::begin($id);
-    $result = $force ? wp_delete_post($id, true) : wp_trash_post($id);
+    $result = $force ? wp_delete_post($id, true) : Visibility_Content::trash_post($id);
     if (!$result) {
       Visibility_Changes::abort($id);
       return new WP_Error('visibility_delete_failed', __('Could not delete post.', 'agentic-seo-visibility'), ['status' => 500]);
@@ -830,8 +830,8 @@ class Visibility_REST {
       }
       $args = [];
       if (isset($params['slug']))        $args['slug']        = sanitize_title((string) $params['slug']);
-      if (isset($params['description'])) $args['description'] = wp_kses_post((string) $params['description']);
-      $created = wp_insert_term($name, $taxonomy, $args);
+      if (isset($params['description'])) $args['description'] = Visibility_Content::kses_post((string) $params['description']);
+      $created = Visibility_Content::insert_term($name, $taxonomy, $args);
       if (is_wp_error($created)) return $created;
       $term = get_term((int) $created['term_id'], $taxonomy);
       return rest_ensure_response([

@@ -116,7 +116,7 @@ class Visibility_FAQ {
     $html = preg_replace('#<li\b[^>]*>#i', '• ', $html);
     $html = preg_replace('#</li>#i', '<br>', $html);
     $html = preg_replace('#</(p|div|h[1-6]|blockquote|pre|figure|figcaption|tr|ul|ol|details|summary)>#i', '<br><br>', $html);
-    $html = wp_kses($html, self::INLINE);
+    $html = Visibility_Content::kses($html, self::INLINE);
     $html = preg_replace('#\s*<br\s*/?>\s*#i', '<br>', $html);
     $html = preg_replace('#(<br>){3,}#', '<br><br>', $html);
     $html = preg_replace('#^(<br>)+|(<br>)+$#', '', trim($html));

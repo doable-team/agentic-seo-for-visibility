@@ -411,7 +411,7 @@ class Visibility_Changes {
     self::begin($post_id);
     if ($before === null) {
       // The change created this post: undo = move it to the trash.
-      wp_trash_post($post_id);
+      Visibility_Content::trash_post($post_id);
     } else {
       self::restore($post_id, $before, $changed);
     }
@@ -506,7 +506,7 @@ class Visibility_Changes {
       elseif ($group === 'seo' && is_array($before['seo']) && array_key_exists($key, $before['seo'])) $seo[$key] = $before['seo'][$key];
     }
     if (isset($post_args['post_status']) && get_post_status($post_id) === 'trash') {
-      wp_untrash_post($post_id);
+      Visibility_Content::untrash_post($post_id);
     }
     if (count($post_args) > 1) {
       if (isset($post_args['post_date']) || isset($post_args['post_date_gmt'])) $post_args['edit_date'] = true;

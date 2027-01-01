@@ -144,7 +144,7 @@ class Visibility_Builder_Beaver implements Visibility_Builder_Adapter {
         if ($field === null || !in_array($field, $keys, true)) {
           return new WP_Error('unsupported', sprintf('edit %d: %s module "%s" has no text Visibility can change%s', $i, $type, $id, $keys ? ' (fields: ' . implode(', ', $keys) . ')' : ''));
         }
-        $text = in_array($field, self::HTML_KEYS, true) ? wp_kses_post((string) $e['text']) : sanitize_text_field((string) $e['text']);
+        $text = in_array($field, self::HTML_KEYS, true) ? Visibility_Content::kses_post((string) $e['text']) : sanitize_text_field((string) $e['text']);
         $cur = isset($s->$field) ? (string) $s->$field : '';
         if (isset($e['find']) && is_scalar($e['find']) && (string) $e['find'] !== '') {
           if (strpos($cur, (string) $e['find']) === false) return new WP_Error('not_found', sprintf('edit %d: "%s" is not in %s.%s', $i, $e['find'], $id, $field));

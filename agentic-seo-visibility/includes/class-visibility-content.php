@@ -28,6 +28,67 @@ class Visibility_Content {
   const PROTECTED_ELEMENTS = ['iframe', 'script', 'style', 'form', 'svg', 'object', 'embed', 'video', 'audio', 'noscript', 'canvas', 'template'];
 
   /**
+   * Run $fn with wp_kses() on its pre-7.2 parser (WordPress 7.2 added a new one, on by default).
+   *
+   * The new parser treats a tag-like word in text (`<title>`, `<style>`, `<textarea>`, `<script>`)
+   * as the start of a raw-text element that never ends, so everything after it, blocks included,
+   * was removed: "Add a <title> tag, then ..." was stored as "Add a ". The legacy parser removes
+   * the word and keeps the rest, as on 7.1. Only calls made inside $fn are affected: the filter is
+   * added just before and removed right after, also when $fn throws, so other plugins and core
+   * requests keep 7.2's parser. On WordPress before 7.2 the filter does nothing.
+   */
+  public static function with_legacy_kses(callable $fn) {
+    add_filter('wp_kses_force_legacy_parser', '__return_true', PHP_INT_MAX);
+    try {
+      return $fn();
+    } finally {
+      remove_filter('wp_kses_force_legacy_parser', '__return_true', PHP_INT_MAX);
+    }
+  }
+
+  /** wp_kses_post() on the legacy parser (see with_legacy_kses()). */
+  public static function kses_post($html) {
+    return self::with_legacy_kses(function () use ($html) { return wp_kses_post($html); });
+  }
+
+  /**
+   * Core writes the plugin makes outside save(): WordPress runs its own kses over the post's
+   * content (content_save_pre) or a term's description on these when no user with
+   * unfiltered_html is logged in, as in Visibility's requests. A status-only wp_update_post()
+   * (publish, schedule, unpublish) re-filters the whole stored page, so on 7.2 it cut the text
+   * there too. Same legacy parser, same scope.
+   */
+  public static function update_post($args, $wp_error = false) {
+    return self::with_legacy_kses(function () use ($args, $wp_error) { return wp_update_post($args, $wp_error); });
+  }
+
+  public static function insert_post($args, $wp_error = false) {
+    return self::with_legacy_kses(function () use ($args, $wp_error) { return wp_insert_post($args, $wp_error); });
+  }
+
+  public static function insert_term($name, $taxonomy, $args = []) {
+    return self::with_legacy_kses(function () use ($name, $taxonomy, $args) { return wp_insert_term($name, $taxonomy, $args); });
+  }
+
+  public static function update_term($term_id, $taxonomy, $args = []) {
+    return self::with_legacy_kses(function () use ($term_id, $taxonomy, $args) { return wp_update_term($term_id, $taxonomy, $args); });
+  }
+
+  /** Trash and restore re-save the post through core too (status change), so the same applies. */
+  public static function trash_post($post_id) {
+    return self::with_legacy_kses(function () use ($post_id) { return wp_trash_post($post_id); });
+  }
+
+  public static function untrash_post($post_id) {
+    return self::with_legacy_kses(function () use ($post_id) { return wp_untrash_post($post_id); });
+  }
+
+  /** wp_kses() on the legacy parser (see with_legacy_kses()). */
+  public static function kses($html, $allowed) {
+    return self::with_legacy_kses(function () use ($html, $allowed) { return wp_kses($html, $allowed); });
+  }
+
+  /**
    * Sanitise $new for saving over $old.
    *
    * Any block (at any depth), raw-HTML element or classic paragraph of $new that
@@ -39,7 +100,7 @@ class Visibility_Content {
     $old = (string) $old;
     if ($new === '') return '';
     if ($old === '' || $new === $old) {
-      return $new === $old ? $new : wp_kses_post($new);
+      return $new === $old ? $new : self::kses_post($new);
     }
 
     $keep = [];
@@ -66,7 +127,7 @@ class Visibility_Content {
       $text = str_replace($seg, $token, $text);
       $map[$token] = $seg;
     }
-    $text = wp_kses_post($text);
+    $text = self::kses_post($text);
     return strtr($text, $map);
   }
 
@@ -132,7 +193,8 @@ class Visibility_Content {
     if ($had_kses) kses_remove_filters();
     try {
       $slashed = wp_slash($args);
-      $result = empty($args['ID']) ? wp_insert_post($slashed, true) : wp_update_post($slashed, true);
+      // kses is off here, but other save filters (and plugins hooked on them) may still call wp_kses.
+      $result = self::with_legacy_kses(function () use ($args, $slashed) { return empty($args['ID']) ? wp_insert_post($slashed, true) : wp_update_post($slashed, true); });
     } finally {
       if ($had_kses) kses_init_filters();
     }

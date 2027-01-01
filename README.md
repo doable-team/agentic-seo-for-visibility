@@ -167,6 +167,13 @@ All endpoints send `Cache-Control: private, no-store` so page-cache plugins (Lit
   A short option lock keeps it to one check-in at a time; marked as reported only after it worked (#564).
   REST answers keep the early close (#583). Cases in `tests/t-version-report-buffers.sh` (+ `standins/outer-buffer-standin.php`).
 
+- WordPress 7.2 (1 Jan 2027): 7.2 switches `wp_kses()` to a new HTML-API parser (filter
+  `wp_kses_force_legacy_parser`, core default false). It treats a tag-like word in text (`<title>`, `<style>`,
+  `<textarea>`, `<script>`) as an element that never ends and drops everything after it. The plugin's own
+  sanitising (`Visibility_Content::kses_post()` / `kses()`) and the core writes it triggers (`update_post`,
+  `insert_post`, `insert_term`, `update_term`, `trash_post`, `untrash_post`, and `save()`) run inside
+  `Visibility_Content::with_legacy_kses()`, which adds the filter for that call only and removes it in `finally`.
+  Other plugins and core requests keep 7.2's parser. Cases in `tests/t-kses-words.sh`.
 - Undo newest first on one page (#1006): every write and Undo moves `post_modified` on (#568), so an older change's
   `after_state` no longer matched and its Undo was refused with only `post:modified`. `rollback_locked()` now accepts a
   `post:modified`-only difference when `only_own_undos_since()` holds: every change recorded on the post after this

@@ -218,7 +218,7 @@ class Visibility_Editor {
 
     if ($op === 'replace_text') {
       if (!isset($e['text']) || !is_scalar($e['text'])) return new WP_Error('invalid', 'replace_text needs text');
-      $text = wp_kses_post((string) $e['text']);
+      $text = Visibility_Content::kses_post((string) $e['text']);
       $find = isset($e['find']) && is_scalar($e['find']) && (string) $e['find'] !== '' ? (string) $e['find'] : null;
       if ($find !== null) {
         $count = 0;
@@ -333,7 +333,7 @@ class Visibility_Editor {
   /** New markup from replace_block / insert_*: sanitised, never trusted. */
   private static function new_markup(array $e) {
     if (!isset($e['html']) || !is_string($e['html']) || trim($e['html']) === '') return new WP_Error('invalid', $e['op'] . ' needs html');
-    return wp_kses_post($e['html']);
+    return Visibility_Content::kses_post($e['html']);
   }
 
   /**
@@ -602,7 +602,7 @@ class Visibility_Editor {
     if ($op === 'replace_block') return self::new_markup($e);
     if ($op === 'replace_text') {
       if (!isset($e['text']) || !is_scalar($e['text'])) return new WP_Error('invalid', 'replace_text needs text');
-      $text = wp_kses_post((string) $e['text']);
+      $text = Visibility_Content::kses_post((string) $e['text']);
       if (isset($e['find']) && is_scalar($e['find']) && (string) $e['find'] !== '') {
         $count = 0;
         $out = self::replace_in_text($src, (string) $e['find'], $text, $count);
